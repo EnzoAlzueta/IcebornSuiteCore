@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "language.hpp"
 #include "panel_painter.hpp"
 #include "dx11_surface.hpp"
 #include <algorithm>
@@ -18,7 +19,7 @@ struct Graphics {
     ComPtr<ID2D1Bitmap1> target;
     HWND window{};
     bool failed{}, resizing{}, painted{};
-    unsigned menuRevision{};
+    unsigned menuRevision{}, paintedLanguageRevision{}, fontLanguageRevision{};
     Scene scene;
     Placement cachedPlacement;
     Placement cachedTimers;
@@ -43,6 +44,7 @@ HRESULT initialize(Graphics& g) {
     hr = d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &g.context);
     if (FAILED(hr)) return hr;
     g.context->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    g.fontLanguageRevision=languageRevision.load();
     return g.painter.initialize(g.context.Get());
 }
 bool matches(Graphics& g, void* raw) {
@@ -135,10 +137,15 @@ void drawOverlay(void* raw, UINT flags) {
         area.y=menu.previewRow==1?menu.previewValue:menu.values[1];
     }
     const bool paintedMeter=menu.open && menu.damage && drawMeterPreview(raw,area,menu.previewRow,menu.previewValue);
-    if (g.painted && previous == g.scene.revision && placement==g.cachedPlacement &&
+    const auto language=languageRevision.load();
+    if (g.painted && g.paintedLanguageRevision==language && previous == g.scene.revision && placement==g.cachedPlacement &&
         timers==g.cachedTimers && crowns==g.cachedCrowns &&
         g.menuRevision==menu.revision) { check(g,g.surface.reuse()); return; }
     g.painted = false;
+    if(g.fontLanguageRevision!=language) {
+        if(!check(g,g.painter.initialize(g.context.Get())))return;
+        g.fontLanguageRevision=language;
+    }
     auto hr = g.surface.begin();
     if (hr == S_FALSE) { check(g, g.surface.composite()); return; }
     if (!check(g,hr)) return;
@@ -224,6 +231,7 @@ void drawOverlay(void* raw, UINT flags) {
     if(showBuffBars)g.painter.drawBuffBars(g.context.Get(),{hud.rows.data(),hud.count});
     if(menu.open) g.painter.drawMenu(g.context.Get(),menu,size.width,size.height,showHealth || paintedMeter || editingCrowns);
     g.menuRevision=menu.revision;
+    g.paintedLanguageRevision=language;
     g.context->PopAxisAlignedClip();
     hr = g.context->EndDraw();
     g.context->SetTarget(nullptr);

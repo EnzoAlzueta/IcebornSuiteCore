@@ -1,4 +1,5 @@
 #include "sampling.hpp"
+#include "language.hpp"
 #include "settings.hpp"
 #include "crowns.hpp"
 #include "exe_hash.hpp"
@@ -48,8 +49,10 @@ DWORD WINAPI start(void*) {
         const auto user=suite/L"user";
         std::filesystem::create_directories(user);
         std::ofstream diagnostic(user/L"core-dev5.log",std::ios::app);
-        diagnostic<<"Core 0.1.0-dev.18: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
+        diagnostic<<"Core 0.1.0-dev.19: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
         const auto ini=user/L"core.ini";
+        initializeLanguage(ini);
+        diagnostic<<"HUD language: "<<languageCode()<<std::endl;
         auto setting=[&](const wchar_t* key,int fallback,int low,int high) {
             return std::clamp(static_cast<int>(GetPrivateProfileIntW(L"panels",key,fallback,ini.c_str())),low,high);
         };
@@ -107,6 +110,7 @@ DWORD WINAPI start(void*) {
         CrownFeed crownFeed;
         bool reported=false;
         while(!stopping.load()) {
+            updateGameLanguage();
             findDamageSettings();
             serviceSettings();
             if(!loaded && !timers && !crowns) {std::this_thread::sleep_for(std::chrono::milliseconds(200));continue;}

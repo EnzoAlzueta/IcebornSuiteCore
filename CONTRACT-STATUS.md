@@ -1,4 +1,12 @@
-# Panel SDK 1.0.0-dev.1
+# Iceborn Suite module contracts
+
+## Runtime dev.19
+
+The DX11 runtime uses the existing versioned interfaces for health rows, timers and crown notices. It looks up specific module IDs and versions in [the runtime loader](src/core.cpp). The [adapter](src/adapter.cpp) selects runtime dev.19 first and falls back to known earlier versions. Localization is handled by Core at draw time. See [language support](LOCALIZATION.md) for the data sources and test entry points.
+
+The sections below record the contracts and test coverage when each interface was introduced.
+
+## Panel SDK 1.0.0-dev.1
 
 The exact development snapshot is sdk/1.0.0-dev.1/iceborn_panel.h. Its SHA-256 is e68c65e4c99ee0d3b82ba8d79a6e0af92fd69d2d60bb5fa8c1ed4d2671f159e1. Copy and pin this file in the consuming project. Package ABI identifier 0x00010001 requires an exact match in this cohort. The host calls IcebornQueryPanel, validates struct size, ABI, expected module ID, the 200 ms period and sample callback. A missing or incompatible module is skipped. Version selection is fixed to 0.1.0-dev.1 for this private cohort. General package compatibility across upgrades is pending.
 

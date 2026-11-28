@@ -9,6 +9,8 @@
 #include "crowns.hpp"
 
 class PanelPainter {
+    Microsoft::WRL::ComPtr<IDWriteFactory> factory_;
+    void fittedText(ID2D1RenderTarget*, const wchar_t*, IDWriteTextFormat*, D2D1_RECT_F) const;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> title_, detail_, heading_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> healthTitle_, healthValues_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush_;

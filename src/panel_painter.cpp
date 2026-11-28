@@ -1,4 +1,5 @@
 #include "panel_painter.hpp"
+#include "language.hpp"
 #include <cmath>
 #include <algorithm>
 #include <cwchar>
@@ -6,32 +7,61 @@
 
 using Microsoft::WRL::ComPtr;
 HRESULT PanelPainter::initialize(ID2D1RenderTarget* target) {
-    ComPtr<IDWriteFactory> factory;
+
     HRESULT hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
-                                      reinterpret_cast<IUnknown**>(factory.GetAddressOf()));
+                                      reinterpret_cast<IUnknown**>(factory_.ReleaseAndGetAddressOf()));
     if (FAILED(hr)) return hr;
-    hr = factory->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
-        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 16, L"en-us", &title_);
+    hr = factory_->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 16, meter::languageTag(), &title_);
     if (FAILED(hr)) return hr;
-    hr = factory->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
-        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 13, L"en-us", &detail_);
+    hr = factory_->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 13, meter::languageTag(), &detail_);
     if (FAILED(hr)) return hr;
-    hr = factory->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_SEMI_BOLD,
-        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,21,L"es-ar",&heading_);
+    hr = factory_->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_SEMI_BOLD,
+        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,21,meter::languageTag(),&heading_);
     if(FAILED(hr))return hr;
-    hr = factory->CreateTextFormat(L"Georgia",nullptr,DWRITE_FONT_WEIGHT_NORMAL,
-        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,17,L"en-us",&healthTitle_);
+    hr = factory_->CreateTextFormat(L"Georgia",nullptr,DWRITE_FONT_WEIGHT_NORMAL,
+        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,17,meter::languageTag(),&healthTitle_);
     if(FAILED(hr))return hr;
     hr = healthTitle_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     if(FAILED(hr))return hr;
-    hr = factory->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_NORMAL,
-        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,13,L"en-us",&healthValues_);
+    hr = factory_->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_NORMAL,
+        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,13,meter::languageTag(),&healthValues_);
     if(FAILED(hr))return hr;
     hr = healthValues_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
     if(FAILED(hr))return hr;
     hr = healthValues_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     if(FAILED(hr))return hr;
+    const auto direction=meter::currentLanguage()==meter::Language::Arabic?
+        DWRITE_READING_DIRECTION_RIGHT_TO_LEFT:DWRITE_READING_DIRECTION_LEFT_TO_RIGHT;
+    for(auto* format:{title_.Get(),detail_.Get(),heading_.Get(),healthTitle_.Get(),healthValues_.Get()}) {
+        hr=format->SetReadingDirection(direction);
+        if(FAILED(hr))return hr;
+    }
     return target->CreateSolidColorBrush(D2D1::ColorF(0xffffff), &brush_);
+}
+// Shape each translated label into one line. Only long labels need a narrower
+// horizontal scale. This path runs on raster updates, never on cached composites.
+void PanelPainter::fittedText(ID2D1RenderTarget* target,const wchar_t* text,IDWriteTextFormat* format,
+                               D2D1_RECT_F bounds) const {
+    const auto width=bounds.right-bounds.left,height=bounds.bottom-bounds.top;
+    if(width<=0 || height<=0)return;
+    ComPtr<IDWriteTextLayout> layout;
+    if(FAILED(factory_->CreateTextLayout(text,static_cast<UINT32>(wcslen(text)),format,width,height,&layout)))return;
+    layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    DWRITE_TEXT_METRICS metrics{};
+    if(FAILED(layout->GetMetrics(&metrics)))return;
+    const auto origin=D2D1::Point2F(bounds.left,bounds.top);
+    if(metrics.width<=width) {
+        target->DrawTextLayout(origin,layout.Get(),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        return;
+    }
+    D2D1_MATRIX_3X2_F saved;
+    target->GetTransform(&saved);
+    layout->SetMaxWidth(metrics.width+1.f);
+    target->SetTransform(D2D1::Matrix3x2F::Scale(width/(metrics.width+1.f),1.f,origin)*saved);
+    target->DrawTextLayout(origin,layout.Get(),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    target->SetTransform(saved);
 }
 void PanelPainter::draw(ID2D1RenderTarget* target, std::span<const IcebornRow> rows,
                         float left, float top, float scale,float opacity,float backgroundOpacity) const {
@@ -50,10 +80,12 @@ void PanelPainter::draw(ID2D1RenderTarget* target, std::span<const IcebornRow> r
             r.current <= 0 || r.current > r.maximum) continue;
         const auto len = strnlen_s(r.label, sizeof(r.label));
         if (!len || len == sizeof(r.label)) continue;
-        wchar_t name[64]{}, values[96]{};
-        const int chars = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, r.label,
-            static_cast<int>(len), name, 64);
-        if (!chars) continue;
+        wchar_t fallback[64]{}, values[96]{};
+        const wchar_t* name=meter::localizedHealthName({r.label,len});
+        if(!name) {
+            if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,r.label,static_cast<int>(len),fallback,63))continue;
+            name=meter::uiText(fallback);
+        }
         const double ratio = static_cast<double>(r.current) / r.maximum;
         const int n = swprintf_s(values, L"%g / %g (%.2f%%)", r.current, r.maximum, ratio * 100);
         const float y=healthStep*static_cast<float>(i);
@@ -64,7 +96,7 @@ void PanelPainter::draw(ID2D1RenderTarget* target, std::span<const IcebornRow> r
         brush_->SetOpacity(opacity);
         box(0,y+2,2,y+21,0xa68a61);
         brush_->SetColor(D2D1::ColorF(0xf1e6cf));
-        target->DrawText(name,chars,healthTitle_.Get(),D2D1::RectF(11,y+1,201,y+24),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        fittedText(target,name,healthTitle_.Get(),D2D1::RectF(11,y+1,201,y+24));
         if(n>0) {
             brush_->SetColor(D2D1::ColorF(0xcfbb9c));
             target->DrawText(values,n,healthValues_.Get(),D2D1::RectF(205,y+4,healthWidth-10,y+24),
@@ -87,12 +119,7 @@ void PanelPainter::drawTimers(ID2D1RenderTarget* target,std::span<const IcebornT
                          D2D1::Matrix3x2F::Translation(left,top)*saved);
     for(size_t i=0;i<rows.size();++i) {
         const auto& row=rows[i];
-        const wchar_t* label=nullptr;
-        switch(row.effect) {
-        case ICEBORN_MIGHT_SEED:label=L"Semilla de poder";break;
-        case ICEBORN_ROCKSTEADY:label=L"Manto de firmeza";break;
-        case ICEBORN_TEMPORAL:label=L"Manto temporal";break;
-        }
+        const auto* label=meter::localizedTimer(row.effect);
         if(!label || (row.state!=ICEBORN_TIMER_ACTIVE && row.state!=ICEBORN_TIMER_RECHARGING) ||
            row.seconds>3600 || (!row.seconds && row.state!=ICEBORN_TIMER_ACTIVE))continue;
         const bool recharge=row.state==ICEBORN_TIMER_RECHARGING;
@@ -101,14 +128,13 @@ void PanelPainter::drawTimers(ID2D1RenderTarget* target,std::span<const IcebornT
         target->FillRectangle(D2D1::RectF(0,y,timerWidth,y+timerHeight),brush_.Get());
         brush_->SetColor(D2D1::ColorF(recharge?0xc3a675:0x83c5a2));
         target->FillRectangle(D2D1::RectF(0,y,3,y+timerHeight),brush_.Get());
-        wchar_t value[24]{};
-        if(row.seconds)swprintf_s(value,recharge?L"Recarga %u:%02u":L"%u:%02u",row.seconds/60,row.seconds%60);
-        else wcscpy_s(value,L"Activo");
-        target->DrawText(value,static_cast<UINT32>(wcslen(value)),healthValues_.Get(),
-            D2D1::RectF(140,y+5,timerWidth-9,y+26),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        wchar_t value[64]{};
+        if(row.seconds)swprintf_s(value,L"%ls%ls%u:%02u",recharge?meter::uiText(L"Recarga"):L"",
+            recharge?L" ":L"",row.seconds/60,row.seconds%60);
+        else wcscpy_s(value,meter::uiText(L"Activo"));
+        fittedText(target,value,healthValues_.Get(),D2D1::RectF(140,y+5,timerWidth-9,y+26));
         brush_->SetColor(D2D1::ColorF(0xf2ebd9));
-        target->DrawText(label,static_cast<UINT32>(wcslen(label)),detail_.Get(),
-            D2D1::RectF(10,y+5,142,y+26),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        fittedText(target,label,detail_.Get(),D2D1::RectF(10,y+5,142,y+26));
     }
     target->SetTransform(saved);
 }
@@ -155,8 +181,7 @@ void PanelPainter::drawCrowns(ID2D1RenderTarget* target,std::span<const meter::C
             target->DrawLine(shape[point-1],shape[point],brush_.Get(),1.7f);
         target->FillRectangle(RectF(16,y+23,30,y+24.5f),brush_.Get());
         brush_->SetColor(ColorF(0xf2e7ce));
-        target->DrawText(name,static_cast<UINT32>(wcslen(name)),healthTitle_.Get(),
-            RectF(44,y+4,crownWidth-7,y+crownHeight),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        fittedText(target,name,healthTitle_.Get(),RectF(44,y+4,crownWidth-7,y+crownHeight));
     }
     target->SetTransform(saved);
     brush_->SetOpacity(1.f);
@@ -170,7 +195,8 @@ void PanelPainter::drawMenu(ID2D1RenderTarget* t,const meter::Menu& e,float w,fl
     };
     auto label=[&](float x,float y,float right,float bottom,const wchar_t* str,UINT32 color,IDWriteTextFormat* font){
         brush_->SetColor(ColorF(color));
-        t->DrawText(str,UINT32(wcslen(str)),font,RectF(x,y,right,bottom),brush_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        str=meter::uiText(str);
+        fittedText(t,str,font,RectF(x,y,right,bottom));
     };
     auto frame=[&](float x,float y,float r,float b,UINT32 color,float alpha=1.f) {
         brush_->SetColor(ColorF(color,alpha));t->DrawRectangle(RectF(x,y,r,b),brush_.Get(),1.f);

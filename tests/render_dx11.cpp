@@ -20,7 +20,38 @@ void log(const char* fmt,...) {
 }
 #include "fixture_input.hpp"
 #include "perf_fixture.hpp"
+#include "../src/language.hpp"
 int wmain(int argc,wchar_t** argv) {
+    if(argc==2 && std::wstring_view(argv[1])==L"--locales") {
+        for(unsigned i=0;i<LanguageCount;++i) {
+            const auto language=static_cast<Language>(i);
+            setLanguage(language);
+            assert(parseLanguage(languageCode())==language);
+            assert(std::wstring_view(localizedHealthName("Great Jagras"))==localizedSpecies(7));
+            assert(std::wstring_view(localizedHealthName("Tigrex"))==localizedSpecies(61));
+            assert(localizedTimer(ICEBORN_ROCKSTEADY) && localizedTimer(ICEBORN_TEMPORAL));
+            assert(!localizedSpecies(-1) && !localizedHealthName("custom row"));
+        }
+        assert(selectAutomaticLanguage("latam","english","ja")==Language::SpanishLatinAmerica);
+        assert(selectAutomaticLanguage("","spanish","en-US")==Language::Spanish);
+        for(auto es:{Language::Spanish,Language::SpanishLatinAmerica}) {
+            setLanguage(es);
+            assert(std::wstring_view(localizedHealthName("Great Jagras"))==L"Gran Jagras");
+            assert(std::wstring_view(localizedTimer(ICEBORN_MIGHT_SEED))==L"Semilla de poder");
+        }
+        setLanguage(Language::English);
+        assert(std::wstring_view(uiText(L"Ajustes"))==L"Settings");
+        assert(std::wstring_view(localizedSpecies(7))==L"Great Jagras");
+        puts("PASS 14 locales, Steam precedence, HP and crown identity, timer and menu translations");
+        return 0;
+    }
+    if(const auto* fixtureLocale=_wgetenv(L"ICEBORN_TEST_LOCALE")) {
+        char code[64]{};
+        assert(WideCharToMultiByte(CP_UTF8,0,fixtureLocale,-1,code,sizeof(code),nullptr,nullptr));
+        const auto language=parseLanguage(code);
+        assert(language);
+        setLanguage(*language);
+    }
     if(argc==3 && std::wstring_view(argv[1])==L"--bench")return runBenchmark(argv[2]);
     if(argc<2)return 1;
     const bool chained=argc>=4;

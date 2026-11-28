@@ -5,12 +5,12 @@ for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\
 if not defined CORE_VS exit /b 1
 call "%CORE_VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 set "CORE_OUTPUT=build"
-if "%ICEBORN_CORE_CROWN_BUILD%"=="1" set "CORE_OUTPUT=build-crown-dev18"
+if "%ICEBORN_CORE_CROWN_BUILD%"=="1" set "CORE_OUTPUT=build-crown-dev19"
 if "%ICEBORN_HUD_BUILD%"=="1" set "CORE_OUTPUT=build-hud-timers"
 if not exist "%CORE_OUTPUT%" mkdir "%CORE_OUTPUT%"
 pushd "%CORE_OUTPUT%" || exit /b 1
 set "FLAGS=/nologo /MT /O2 /EHsc /std:c++20 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I..\third_party\minhook\include"
-set "GRAPHICS=..\src\overlay.cpp ..\src\dx11_surface.cpp ..\src\panel_painter.cpp ..\src\sampling.cpp ..\src\crowns.cpp"
+set "GRAPHICS=..\src\language_win.cpp ..\src\localized_text.cpp ..\src\overlay.cpp ..\src\dx11_surface.cpp ..\src\panel_painter.cpp ..\src\sampling.cpp ..\src\crowns.cpp"
 set "LIBS=d2d1.lib dwrite.lib d3d11.lib d3d12.lib dxgi.lib d3dcompiler.lib user32.lib advapi32.lib"
 cl /nologo /MT /O2 /c ..\third_party\minhook\src\buffer.c ..\third_party\minhook\src\hook.c ..\third_party\minhook\src\trampoline.c ..\third_party\minhook\src\hde\hde64.c || exit /b 1
 cl %FLAGS% /LD ..\src\settings.cpp ..\src\menu_input.cpp dinput8.lib dxguid.lib ..\src\core.cpp ..\src\hooks.cpp ..\src\dxgi_bridge.cpp %GRAPHICS% buffer.obj hook.obj trampoline.obj hde64.obj %LIBS% /Fe:iceborn_suite_core.dll || exit /b 1

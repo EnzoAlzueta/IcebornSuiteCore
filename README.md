@@ -6,7 +6,7 @@ The shared DX11 runtime for **Monster Hunter World: Iceborne**. Core loads the s
 
 ![Shared settings menu showing the Monster health page in English. HUD preview with sample data.](assets/readme/hud-detail.png)
 
-**0.1.0-dev.19 — DX11 release candidate.** The prepared tracker packages include this version of Core. The screenshots and Spanish gameplay check below come from that candidate. The latest runtime source on `main` is [dev.18](https://github.com/EnzoAlzueta/IcebornSuiteCore/commit/ddc766576a56b434c96e887d9139d3d3a998183d).
+**0.1.0-dev.19 — DX11 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker and Crown Tracker. Use the standalone Core ZIP to update an existing installation. Dev.19 adds game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
 
 [Install](#install) · [Controls](#default-controls) · [Language](#language) · [Validation](#validation) · [Build](#build-and-contribute)
 
@@ -18,13 +18,12 @@ The shared DX11 runtime for **Monster Hunter World: Iceborne**. Core loads the s
 
 ## Install
 
-Close the game. From Steam, choose **Manage → Browse local files**. Extract one ZIP into the folder containing `MonsterHunterWorld.exe` and keep the directory structure.
+Close the game. From Steam, choose **Manage → Browse local files**. Open the standard ZIP and copy the files for your setup into the folder containing `MonsterHunterWorld.exe`.
 
-| Your setup | ZIP to use |
+| Your setup | What to copy from the ZIP |
 |---|---|
-| Clean game folder with no root loader | **Clean Install** includes the suite bootstrap. |
-| Stracker already loads plugins, or the suite bootstrap works | **Existing Loader** installs the files under `nativePC`. |
-| Adding a second tracker to this release | **Existing Loader** uses the same shared Core files. |
+| Clean game folder with no root loader | Copy `nativePC` and `xinput9_1_0.dll`. |
+| Stracker already loads plugins, the suite bootstrap works, or you are adding another tracker | Copy only `nativePC` and merge the folders. Keep your existing root loader. |
 
 Keep any existing root loader, settings and hunt files. The standalone Damage Meter bootstrap loads only the meter. Running both mods requires a loader that also loads the suite adapter from `nativePC/plugins`. Keep newer shared files when adding an older package.
 
@@ -62,11 +61,13 @@ Isolated DX11 rendering tests with Core dev.19 covered all 13 interface language
 
 Check `nativePC/IcebornSuite/user/core-dev5.log` for the supported build and loaded modules. Preserve `core.ini` and the Damage Meter settings, history and hunt archive.
 
-To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.19/iceborn_suite_core.dll`. Remove the suite root bootstrap only if you installed the Clean Install version and it still belongs to this suite.
+To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.19/iceborn_suite_core.dll`. Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
 
 ## Build and contribute
 
-Run `build-core.cmd` with the Visual Studio C++ x64 build tools installed. The optional graphics fixture accepts a built Monster Info module. See [the SDK notes](CONTRACT-STATUS.md) for the versioned contracts.
+Run `build-core.cmd` with the Visual Studio C++ x64 build tools installed. Run `build\render_dx11.exe --locales` to check language selection and localized labels. The optional graphics fixture accepts a built Monster Info module.
+
+Core dev.19 loads specific suite module IDs from versioned paths. Adding a new module ID requires a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
 
 Include your Core and module versions, loader, game language and reproduction steps in [bug reports](https://github.com/EnzoAlzueta/IcebornSuiteCore/issues).
 

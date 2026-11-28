@@ -1,4 +1,5 @@
 #include "crowns.hpp"
+#include "language.hpp"
 #include <algorithm>
 
 namespace meter {
@@ -29,13 +30,10 @@ void setCrownSettings(const CrownSettings& value) {
     settings=value;
 }
 const wchar_t* crownMonsterName(int32_t species) {
-    struct Name {int32_t species; const wchar_t* text;};
-    static constexpr Name names[]{
-#include "crown_names.inc"
+    static constexpr int eligible[]{
+#include "crown_ids.inc"
     };
-    const auto* name=std::lower_bound(std::begin(names),std::end(names),species,
-        [](const Name& entry,int32_t id){return entry.species<id;});
-    return name!=std::end(names) && name->species==species?name->text:nullptr;
+    return std::binary_search(std::begin(eligible),std::end(eligible),species)?localizedSpecies(species):nullptr;
 }
 
 const IcebornCrownModule* loadCrowns(const std::filesystem::path& path) {

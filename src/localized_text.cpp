@@ -1,5 +1,6 @@
 ﻿#include "language.hpp"
-#include "../sdk/timer-dev.1/iceborn_timer.h"
+#include "../sdk/hud-timer-dev.1/iceborn_hud_timer.h"
+#include "../sdk/hud-timer-dev.2/iceborn_extended_effects.h"
 
 namespace meter {
 namespace {
@@ -22,6 +23,10 @@ constexpr MonsterText monsters[]{
 constexpr Names items[]{
 #include "localized_items.inc"
 };
+constexpr Names statuses[]{
+#include "localized_status.inc"
+};
+static_assert(std::size(statuses)==ICEBORN_STATUS_COUNT);
 unsigned column(){return static_cast<unsigned>(currentLanguage());}
 }
 
@@ -43,10 +48,19 @@ const wchar_t* localizedHealthName(std::string_view label) {
     return nullptr;
 }
 const wchar_t* localizedTimer(unsigned effect) {
+    if(effect>=ICEBORN_STATUS_FIRST && effect<ICEBORN_STATUS_FIRST+ICEBORN_STATUS_COUNT)
+        return statuses[effect-ICEBORN_STATUS_FIRST][column()];
+    constexpr unsigned firstTool=4,firstItem=firstTool+ICEBORN_TOOL_COUNT;
+    static_assert(std::size(items)==firstItem+ICEBORN_HOT_DRINK-ICEBORN_DASH_JUICE+1);
+    if(effect>=ICEBORN_TOOL_FIRST && effect<ICEBORN_TOOL_FIRST+ICEBORN_TOOL_COUNT)
+        return items[firstTool+effect-ICEBORN_TOOL_FIRST][column()];
+    if(effect>=ICEBORN_DASH_JUICE && effect<=ICEBORN_HOT_DRINK)
+        return items[firstItem+effect-ICEBORN_DASH_JUICE][column()];
     switch(effect) {
     case ICEBORN_MIGHT_SEED:return items[0][column()];
     case ICEBORN_ROCKSTEADY:return items[1][column()];
     case ICEBORN_TEMPORAL:return items[2][column()];
+    case ICEBORN_DEMON_POWDER:return items[3][column()];
     default:return nullptr;
     }
 }

@@ -1,0 +1,57 @@
+[center][size=6][b]ICEBORN SUITE CORE[/b][/size]
+Shared DX11 HUD • Module loading • Panel settings
+[b]0.1.0-dev.21 — DX11 beta[/b]
+
+[size=4][b]One menu for your hunt[/b][/size]
+Core runs the optional Iceborn Suite panels inside Monster Hunter: World. Install it on its own to update the shared runtime. If you are starting with a tracker, its download already includes this version of Core.
+
+[b]Support Development[/b]
+If this mod helps you on your hunts, you can buy me a coffee on Ko-fi. Your support helps me keep building and maintaining Iceborn Suite.
+[url=https://ko-fi.com/imkyril]Buy me a coffee on Ko-fi[/url]
+[i]Thank you for your support![/i]
+
+[b]Features[/b]
+Load Monster Info, Buff Tracker and Crown Tracker independently.
+Move and resize supported panels without leaving the game.
+Reuse the last rendered HUD while the displayed values are unchanged.
+
+[size=4][b]Download[/b][/size]
+One standard ZIP for new installations and updates. Contains the shared Core runtime and adapter.
+
+[size=4][b]Installation[/b][/size]
+Close the game and open the folder containing MonsterHunterWorld.exe (Steam → Manage → Browse local files).
+For a clean installation with no root loader, copy nativePC and xinput9_1_0.dll from the ZIP into the game folder.
+If Stracker already loads nativePC/plugins or another Iceborn Suite tracker is working, copy only nativePC and merge the folders. Keep your current root loader, settings and hunt files.
+If the standalone Damage Meter is your only loader, its bootstrap loads only the meter. To use both mods, keep its root DLL and use a compatible setup that loads both plugins.
+
+[size=4][b]Controls[/b][/size]
+Open Settings (F6 by default) and select an installed tracker. Click a layout choice or press Enter to cycle it. Drag numeric settings to preview changes. Use Move HUD (M) to reposition the selected tracker.
+
+[size=4][b]For HUD developers[/b][/size]
+The source repository includes experimental SDK headers for panel rows, timers, crown notices and settings. Modules can reuse the shared game-state sampling and DX11 renderer. Core dev.21 loads a fixed list of modules, so adding a new third-party module requires integrating it into Core and building the runtime from source. See the SDK headers and CONTRACT-STATUS.md in the source repository.
+
+[size=4][b]Using Core with Damage Meter[/b][/size]
+The suite-development meter can share the settings menu. The public standalone meter keeps its own controls. Use F10 for Core when it detects a legacy meter. A working plugin loader is required to load both DLLs together.
+
+[size=4][b]Language[/b][/size]
+The HUD follows the game language selected in Steam. Supported languages are English, Spanish, Portuguese, French, German, Italian, Japanese, Korean, Simplified Chinese, Traditional Chinese, Russian, Polish and Arabic. Latin American Spanish uses Spanish menus and its own game text. The menu, monster names and supported timer labels follow this setting. To override detection, set Language under [ui] in nativePC/IcebornSuite/user/core.ini (for example, Language=es-419). Restart after editing the file.
+
+[size=4][b]Requirements and known limits[/b][/size]
+[b]Monster Hunter: World / Iceborne on Windows x64, supported Steam executable build 421810 and DirectX 11.[/b]
+Core alone has no gameplay panel. The menu shown in the images has Monster Info installed.
+
+[size=4][b]0.1.0-dev.21 validation[/b][/size]
+Core dev.18 ran alongside Damage Meter and all three trackers during a solo DX11 hunt. The earlier dev.17/dev.18 performance comparison used one 60-second in-game run per version.
+In a solo DX11 hunt on Steam build 421810 (quest 67106), the player confirmed the Spanish settings menu and the name Gran Jagras on the health bar. Both load orders with the suite-development Damage Meter also passed isolated tests in Spanish.
+Core dev.21 passed isolated DX11 settings, rendering and localization checks.
+
+[size=4][b]Troubleshooting and removal[/b][/size]
+Check nativePC/IcebornSuite/user/core-dev5.log for the supported build and loaded modules. Preserve core.ini and the Damage Meter settings, history and hunt archive.
+To remove Core, first remove or disable the trackers that use it. Close the game and remove nativePC/plugins/iceborn_suite_adapter.dll and nativePC/IcebornSuite/runtime/0.1.0-dev.21/iceborn_suite_core.dll. Remove the suite root bootstrap only if you copied it from this ZIP and it still belongs to this suite.
+
+[size=4][b]Credits[/b][/size]
+Iceborn Suite by Enzo. The shared runtime includes code from Iceborn Damage Meter (MIT) and MinHook (BSD 2-Clause). The package includes the third-party notices. CAPCOM owns the localized game text and the arena artwork in the gallery.
+
+[i]UI preview / sample data. The gallery shows the suite’s HUD rendered with sample values. The cover uses a background captured in-game.[/i]
+
+[url=https://github.com/EnzoAlzueta/IcebornSuiteCore]Source code[/url]  •  [url=https://github.com/EnzoAlzueta/IcebornSuiteCore/releases]GitHub releases[/url][/center]

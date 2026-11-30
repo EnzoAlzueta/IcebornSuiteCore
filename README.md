@@ -2,11 +2,11 @@
 
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/imkyril)
 
-The shared DX11 runtime for **Monster Hunter World: Iceborne**. Core loads the suite’s trackers and draws their panels and settings in the game.
+Shared DX11 runtime for the Iceborn Suite HUDs. Tracker downloads already include Core. The standalone package updates installed trackers.
 
 ![Shared settings menu showing the Monster health page in English. HUD preview with sample data.](assets/readme/hud-detail.png)
 
-**0.1.0-dev.19 — DX11 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker and Crown Tracker. Use the standalone Core ZIP to update an existing installation. Dev.19 adds game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
+**0.1.0-dev.21 — DX11 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker and Crown Tracker. Use the standalone Core ZIP to update an existing installation. Dev.21 adds click-to-cycle layouts and crown notification size. Earlier builds added game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
 
 [Install](#install) · [Controls](#default-controls) · [Language](#language) · [Validation](#validation) · [Build](#build-and-contribute)
 
@@ -29,11 +29,8 @@ Keep any existing root loader, settings and hunt files. The standalone Damage Me
 
 ## Default controls
 
-| Key or setting | Action |
-|---|---|
-| F6 | Open settings when an installed module provides a settings page. |
-| Tab | Switch between available pages. |
-| F10 | Open Core settings when a legacy Damage Meter owns F6. |
+Open Settings (F6 by default) and select an installed tracker. Click a layout choice or press Enter to cycle it. Drag numeric settings to preview changes. Use Move HUD (M) to reposition the selected tracker.
+
 
 ## Using Core with Damage Meter
 
@@ -55,19 +52,19 @@ Core dev.18 ran alongside Damage Meter and all three trackers during a solo DX11
 
 In a solo DX11 hunt on Steam build 421810 (quest 67106), the player confirmed the Spanish settings menu and the name Gran Jagras on the health bar. Both load orders with the suite-development Damage Meter also passed isolated tests in Spanish.
 
-Isolated DX11 rendering tests with Core dev.19 covered all 13 interface languages and the Latin American Spanish variant.
+Isolated DX11 rendering tests covered all 13 interface languages and the Latin American Spanish variant.
 
 ## Troubleshooting and removal
 
 Check `nativePC/IcebornSuite/user/core-dev5.log` for the supported build and loaded modules. Preserve `core.ini` and the Damage Meter settings, history and hunt archive.
 
-To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.19/iceborn_suite_core.dll`. Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
+To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.21/iceborn_suite_core.dll`. Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
 
 ## Build and contribute
 
 Run `build-core.cmd` with the Visual Studio C++ x64 build tools installed. Run `build\render_dx11.exe --locales` to check language selection and localized labels. The optional graphics fixture accepts a built Monster Info module.
 
-Core dev.19 loads specific suite module IDs from versioned paths. Adding a new module ID requires a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
+Core dev.21 loads specific suite module IDs from versioned paths. Adding a new module ID requires a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
 
 Include your Core and module versions, loader, game language and reproduction steps in [bug reports](https://github.com/EnzoAlzueta/IcebornSuiteCore/issues).
 
@@ -87,3 +84,7 @@ OpenAI Codex helped prepare the documentation and mod-page text. The preview use
 - [IcebornCrownTracker](https://github.com/EnzoAlzueta/IcebornCrownTracker)
 - [IcebornHuntAnalyzer](https://github.com/EnzoAlzueta/IcebornHuntAnalyzer) (planning)
 - [IcebornToolTracker](https://github.com/EnzoAlzueta/IcebornToolTracker) (planning)
+
+### Experimental SDK
+
+Developer preview. The source includes experimental headers for panel rows, timers, crown notices and settings. Core currently loads a fixed list of modules. Integrating another module requires rebuilding Core from source. See [the SDK contract](CONTRACT-STATUS.md).

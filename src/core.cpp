@@ -49,7 +49,7 @@ DWORD WINAPI start(void*) {
         const auto user=suite/L"user";
         std::filesystem::create_directories(user);
         std::ofstream diagnostic(user/L"core-dev5.log",std::ios::app);
-        diagnostic<<"Core 0.1.0-dev.19: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
+        diagnostic<<"Core 0.1.0-dev.21: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
         const auto ini=user/L"core.ini";
         initializeLanguage(ini);
         diagnostic<<"HUD language: "<<languageCode()<<std::endl;
@@ -63,6 +63,7 @@ DWORD WINAPI start(void*) {
         placement.opacity_percent=setting(L"OpacityPercent",100,10,100);
         placement.background_percent=loadBackgroundPercent(ini,L"panels",placement.background_percent,placement.opacity_percent);
         placement.visible=setting(L"Visible",1,0,1)!=0;
+        placement.healthStyle=static_cast<HealthStyle>(setting(L"HealthStyle",0,0,2));
         setMonsterHealthAlways(setting(L"MonsterHealthAlways",0,0,1)!=0);
         placement.x_percent=setting(L"HorizontalPercent",-1,-1,100);
         wchar_t pair[48]{},more{};int x{},y{};
@@ -78,8 +79,12 @@ DWORD WINAPI start(void*) {
             timerSetting(L"ScalePercent",100,40,175),timerSetting(L"HorizontalPercent",98,0,100),
             timerSetting(L"Visible",1,0,1)!=0};
         setTimerPlacement(timerLayout);
-        const auto* timers=timerLayout.visible && GetPrivateProfileIntW(L"modules",L"buff-tracker",1,ini.c_str())!=0?
-            loadTimers(root/L"buff-tracker"/L"0.1.0-dev.1"/L"module.dll"):nullptr;
+        const IcebornTimerModule* timers=nullptr;
+        const IcebornHudTimerModule* hudTimers=nullptr;
+        if(timerLayout.visible && GetPrivateProfileIntW(L"modules",L"buff-tracker",1,ini.c_str())!=0) {
+            timers=loadTimers(root/L"buff-tracker"/L"0.1.0-dev.2"/L"module.dll",&hudTimers);
+            if(!timers)timers=loadTimers(root/L"buff-tracker"/L"0.1.0-dev.1"/L"module.dll");
+        }
         if(timers)diagnostic<<"Module ready: buff-tracker"<<std::endl;
         const IcebornCrownModule* crowns=nullptr;
         if(GetPrivateProfileIntW(L"modules",L"crown-tracker",1,ini.c_str())) {
@@ -101,7 +106,7 @@ DWORD WINAPI start(void*) {
                 ++loaded; hp=hp || monsterInfo; diagnostic<<"Module ready: "<<id<<std::endl;
             }
         }
-        initializeSettings(ini,hp,crowns!=nullptr);
+        initializeSettings(ini,hp,crowns!=nullptr,hudTimers!=nullptr);
         HMODULE pinned{};
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                reinterpret_cast<LPCWSTR>(&start),&pinned)) return 3;
@@ -115,7 +120,7 @@ DWORD WINAPI start(void*) {
             serviceSettings();
             if(!loaded && !timers && !crowns) {std::this_thread::sleep_for(std::chrono::milliseconds(200));continue;}
             auto frame=questSample(base);
-            auto scene=samplePanels(modules,frame,timers);
+            auto scene=samplePanels(modules,frame,timers,hudTimers,hudTimers && timerPlacement().compactTimers);
             std::array<IcebornCrownRow,ICEBORN_MAX_CROWNS> crownRows{};
             const auto count=crowns?crowns->sample(&frame,crownRows.data(),static_cast<uint32_t>(crownRows.size())):-1;
             const auto now=GetTickCount64();

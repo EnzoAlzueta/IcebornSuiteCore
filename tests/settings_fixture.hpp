@@ -63,6 +63,13 @@ inline void verifyInGameControls(HWND window,bool hp,bool withMeter) {
             assert(state.values[healthBackgroundIndex]==updated);
             assert(GetPrivateProfileIntW(L"panels",L"BackgroundPercent",101,config.c_str())==updated);
             testMenuKey(backgroundKey==VK_RIGHT?VK_LEFT:VK_RIGHT);tick();tick();
+            testMenuKey(VK_DOWN);tick();
+            assert(state.row==healthStyleIndex);
+            for(int style:{1,2,1,0}) {
+                testMenuKey(style>state.values[healthStyleIndex]?VK_RIGHT:VK_LEFT);tick();tick();
+                assert(state.values[healthStyleIndex]==style && int(panelPlacement().healthStyle)==style);
+                assert(GetPrivateProfileIntW(L"panels",L"HealthStyle",99,config.c_str())==style);
+            }
         }
         if(!damage && state.provider->count>healthMissionModeIndex) {
             testMenuKey(VK_DOWN);tick();

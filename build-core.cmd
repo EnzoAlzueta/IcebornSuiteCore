@@ -7,6 +7,8 @@ call "%CORE_VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 set "CORE_OUTPUT=build"
 if "%ICEBORN_CORE_CROWN_BUILD%"=="1" set "CORE_OUTPUT=build-crown-dev19"
 if "%ICEBORN_HUD_BUILD%"=="1" set "CORE_OUTPUT=build-hud-timers"
+if "%ICEBORN_MINIMAL_BUILD%"=="1" set "CORE_OUTPUT=build-minimal-dev20"
+if "%ICEBORN_CONTROLS_BUILD%"=="1" set "CORE_OUTPUT=build-controls-dev21"
 if not exist "%CORE_OUTPUT%" mkdir "%CORE_OUTPUT%"
 pushd "%CORE_OUTPUT%" || exit /b 1
 set "FLAGS=/nologo /MT /O2 /EHsc /std:c++20 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I..\third_party\minhook\include"

@@ -51,3 +51,7 @@ edits in fixed mode. The health panel has separate `OpacityPercent` and
 `BackgroundPercent` keys under `[panels]`. Background opacity is independent
 of foreground opacity. Until a percentage is saved, the legacy switch and
 panel opacity supply the effective background percentage.
+
+## Core dev.21
+
+The runtime selects a fixed list of known modules. The expanded HUD timer ABI in sdk/hud-timer-dev.2 supports Buff Tracker dev.2. Core owns the shared settings and rendering. Independent third-party module discovery is pending.

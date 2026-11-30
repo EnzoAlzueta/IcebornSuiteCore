@@ -11,6 +11,12 @@ Monster Info supplies a bounded English identifier in the panel ABI. Core resolv
 - Might Seed, Rocksteady Mantle and Temporal Mantle come from the localized item GMDs. Game strings are copyright CAPCOM, separate from the project code license. The training-pole label is supplied by the suite. Raw game resources and extraction tools are not included.
 - Core menu and guidance translations are project text. The suite-development meter supplies Spanish option identifiers; the Core localizes those identifiers when drawing its shared menu.
 
+Dev.20 resolves all 20 specialized tool types, the extended consumables,
+and the 81 additional status IDs in every supported locale. The data comes
+from the installed World item, music_skill, skill_pt, skill, catSkill,
+gmk_names and cm_status tables. The expanded timer catalog is ordered by the
+dev.2 status IDs. Localized game strings are copyright CAPCOM.
+
 ## Verification
 
 The render_dx11.exe --locales test checks the language map, Steam language precedence, timer lookup and matching health/crown labels, including Great Jagras / Gran Jagras. The graphics fixture accepts ICEBORN_TEST_LOCALE to exercise each locale without altering game settings.

@@ -10,6 +10,7 @@ parser.add_argument("build", type=Path)
 parser.add_argument("game", type=Path)
 parser.add_argument("--case", choices=["core", "hp", "buff", "crown", "meter", "all"])
 parser.add_argument("--host", default="render_dx11.exe")
+parser.add_argument("--buff-module", type=Path, help="Use a candidate Buff Tracker DLL in the fixtures.")
 parser.add_argument("--regression", action="store_true")
 parser.add_argument("--rounds", type=int, default=3)
 args = parser.parse_args()
@@ -18,7 +19,7 @@ native = args.game.resolve() / "nativePC"
 modules = native / "IcebornSuite/modules"
 dlls = {
     "hp.dll": modules / "monster-info/0.1.0-dev.4/module.dll",
-    "buff.dll": modules / "buff-tracker/0.1.0-dev.1/module.dll",
+    "buff.dll": args.buff_module or modules / "buff-tracker/0.1.0-dev.1/module.dll",
     "crown.dll": modules / "crown-tracker/0.1.0-dev.2/module.dll",
     "iceborne_damage_meter.dll": native / "plugins/iceborne_damage_meter.dll",
 }

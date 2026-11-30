@@ -12,7 +12,7 @@ namespace meter {
 namespace {
 
 std::filesystem::path settingsFile;
-bool hasHealth=false, hasCrowns=false;
+bool hasHealth=false, hasCrowns=false, hasTimers=false;
 std::atomic<const IcebornSettings*> damage{};
 std::atomic<bool> legacyMeter{}, dx11Ready{};
 using BorrowInput=int (*)(HWND,int,POINT*,int*);
@@ -24,7 +24,7 @@ std::atomic<int> legacyHorizontal{50};
 
 constexpr IcebornSetting healthOptions[]={{L"Horizontal (%)",0,100,1},{L"Vertical (%)",0,100,1},
     {L"Escala (%)",40,175,5},{L"Mostrar barras",0,1,1},{L"Opacidad (%)",10,100,5},
-    {L"Fondo oscuro (%)",0,100,1},{L"Mostrar siempre en misiones",0,1,1}};
+    {L"Fondo oscuro (%)",0,100,1},{L"Estilo de vida",0,2,1},{L"Mostrar siempre en misiones",0,1,1}};
 int readHealth(int32_t* values,uint32_t count) {
     if(!values || count<6) return 0;
     const auto p=panelPlacement();
@@ -32,6 +32,7 @@ int readHealth(int32_t* values,uint32_t count) {
     values[1]=p.top_percent; values[2]=p.scale_percent; values[3]=p.visible;
     values[healthOpacityIndex]=p.opacity_percent;
     values[healthBackgroundIndex]=p.background_percent;
+    if(count>healthStyleIndex)values[healthStyleIndex]=static_cast<int>(p.healthStyle);
     if(count>healthMissionModeIndex)values[healthMissionModeIndex]=monsterHealthAlways();
     return 1;
 }
@@ -54,12 +55,13 @@ int setHealth(uint32_t index,int value) {
         case 3: p.visible=value!=0; break;
         case healthOpacityIndex: p.opacity_percent=value; break;
         case healthBackgroundIndex: p.background_percent=value; break;
+        case healthStyleIndex: p.healthStyle=static_cast<HealthStyle>(value); break;
     }
     if(index<2) {
         const auto pair=std::to_wstring(p.x_percent)+L","+std::to_wstring(p.top_percent);
         if(!WritePrivateProfileStringW(L"panels",L"Position",pair.c_str(),settingsFile.c_str())) return 0;
     } else {
-        constexpr const wchar_t* keys[]{L"ScalePercent",L"Visible",L"OpacityPercent",L"BackgroundPercent"};
+        constexpr const wchar_t* keys[]{L"ScalePercent",L"Visible",L"OpacityPercent",L"BackgroundPercent",L"HealthStyle"};
         if(!persist(keys[index-2],value))return 0;
     }
     setPanelPlacement(p);
@@ -75,8 +77,37 @@ int moveHealth(int x,int y) {
 IcebornSettings health{sizeof(IcebornSettings),ICEBORN_SETTINGS_ABI,L"Vida de monstruos",
     uint32_t(std::size(healthOptions)),healthOptions,readHealth,setHealth,moveHealth};
 
+constexpr IcebornSetting timerOptions[]={{L"Horizontal (%)",0,100,1},{L"Vertical (%)",0,100,1},
+    {L"Escala (%)",40,175,5},{L"Diseño",0,1,1}};
+int readTimers(int32_t* values,uint32_t count) {
+    if(!values || count<std::size(timerOptions))return 0;
+    const auto p=timerPlacement();
+    values[0]=p.x_percent;values[1]=p.top_percent;values[2]=p.scale_percent;values[3]=p.compactTimers;
+    return 1;
+}
+int moveTimers(int x,int y) {
+    if(x<0 || x>100 || y<0 || y>100)return 0;
+    const auto pair=std::to_wstring(x)+L","+std::to_wstring(y);
+    if(!WritePrivateProfileStringW(L"timers",L"Position",pair.c_str(),settingsFile.c_str()))return 0;
+    auto p=timerPlacement();p.x_percent=x;p.top_percent=y;setTimerPlacement(p);
+    return 1;
+}
+int setTimer(uint32_t index,int value) {
+    if(index>=std::size(timerOptions) || value<timerOptions[index].minimum || value>timerOptions[index].maximum)return 0;
+    auto p=timerPlacement();
+    if(index==0)return moveTimers(value,p.top_percent);
+    if(index==1)return moveTimers(p.x_percent,value);
+    const auto key=index==2?L"ScalePercent":L"Compact";
+    if(!WritePrivateProfileStringW(L"timers",key,std::to_wstring(value).c_str(),settingsFile.c_str()))return 0;
+    if(index==2)p.scale_percent=value;else p.compactTimers=value!=0;
+    setTimerPlacement(p);
+    return 1;
+}
+const IcebornSettings timerSettings{sizeof(IcebornSettings),ICEBORN_SETTINGS_ABI,L"Efectos",
+    uint32_t(std::size(timerOptions)),timerOptions,readTimers,setTimer,moveTimers};
+
 constexpr IcebornSetting crownOptions[]={{L"Horizontal (%)",0,100,1},{L"Vertical (%)",0,100,1},
-    {L"Escala (%)",40,175,5},{L"Dejar lista fija",0,1,1},{L"Duración en modo temporal (s)",1,120,1},
+    {L"Tamaño del aviso (%)",40,200,5},{L"Dejar lista fija",0,1,1},{L"Duración en modo temporal (s)",1,120,1},
     {L"Opacidad (%)",10,100,5},{L"Fondo oscuro (%)",0,100,1},{L"Mostrar coronas",0,1,1},
     {L"Corona chica de oro",0,1,1},
     {L"Corona grande de oro",0,1,1},{L"Corona grande de plata",0,1,1}};
@@ -117,7 +148,7 @@ int moveCrown(int x,int y) {
 const IcebornSettings crowns{sizeof(IcebornSettings),ICEBORN_SETTINGS_ABI,L"Coronas",
     uint32_t(std::size(crownOptions)),crownOptions,readCrowns,setCrown,moveCrown};
 
-enum class Edit { Adjust, Set, Toggle, Move };
+enum class Edit { Adjust, Set, Cycle, Move };
 struct Command { const IcebornSettings* provider; Edit kind; int row,a,b; unsigned ticket; };
 struct Snapshot {
     const IcebornSettings* provider{};
@@ -159,15 +190,17 @@ void clearValuePreview() {
 }
 void select(const IcebornSettings* provider) {
     clearValuePreview();
-    menu.provider=provider;menu.crown=provider==&crowns;menu.damage=provider!=&health&&!menu.crown;menu.row=2;
+    menu.provider=provider;menu.crown=provider==&crowns;menu.timers=provider==&timerSettings;
+    menu.damage=provider!=&health&&!menu.crown&&!menu.timers;menu.row=2;
     menu.moving=false;menu.ready=false;menu.rejected=false;selected=provider;++menu.revision;
 }
 void updateTabs(const IcebornSettings* meter) {
-    std::array<const IcebornSettings*,3> tabs{};
+    std::array<const IcebornSettings*,4> tabs{};
     int count=0;
     if(hasHealth)tabs[count++]=&health;
     if(meter)tabs[count++]=meter;
     if(hasCrowns)tabs[count++]=&crowns;
+    if(hasTimers)tabs[count++]=&timerSettings;
     if(tabs!=menu.tabs) {menu.tabs=tabs;menu.tabCount=count;++menu.revision;}
 }
 void closeMenu(HWND window) {
@@ -210,8 +243,18 @@ int loadBackgroundPercent(const std::filesystem::path& ini,const wchar_t* sectio
     return std::clamp(static_cast<int>(GetPrivateProfileIntW(section,L"BackgroundPercent",fallback,ini.c_str())),
                       0,100);
 }
-void initializeSettings(const std::filesystem::path& ini,bool hp,bool crown) {
-    settingsFile=ini;hasHealth=hp;hasCrowns=crown;
+void initializeSettings(const std::filesystem::path& ini,bool hp,bool crown,bool timers) {
+    settingsFile=ini;hasHealth=hp;hasCrowns=crown;hasTimers=timers;
+    if(timers) {
+        auto p=timerPlacement();
+        p.compactTimers=GetPrivateProfileIntW(L"timers",L"Compact",0,ini.c_str())!=0;
+        wchar_t position[48]{},extra{};int x{},y{};
+        GetPrivateProfileStringW(L"timers",L"Position",L"",position,48,ini.c_str());
+        if(swscanf_s(position,L"%d,%d%c",&x,&y,&extra,1u)==2 && x>=0 && x<=100 && y>=0 && y<=100) {
+            p.x_percent=x;p.top_percent=y;
+        }
+        setTimerPlacement(p);
+    }
     health.count=uint32_t(std::size(healthOptions))-(monsterHealthModeAvailable()?0:1);
     if(!crown)return;
     CrownSettings values;
@@ -265,7 +308,9 @@ void serviceSettings() {
             const auto& opt=p->options[cmd.row];
             if(p->read(values.data(),64)) {
                 const int current=values[cmd.row];
-                const int next=cmd.kind==Edit::Toggle?!current:std::clamp(current+cmd.a*opt.step,opt.minimum,opt.maximum);
+                const int next=cmd.kind==Edit::Cycle
+                    ? (current>=opt.maximum?opt.minimum:current+opt.step)
+                    : std::clamp(current+cmd.a*opt.step,opt.minimum,opt.maximum);
                 ok=p->set(cmd.row,next)!=0;
             }
         }
@@ -383,8 +428,8 @@ const Menu& updateMenu(HWND window,float w,float h,bool focused) {
     if(pressed(VK_DOWN))chooseRow(1);
     if(pressed(VK_LEFT))enqueue(Edit::Adjust,-1);
     if(pressed(VK_RIGHT))enqueue(Edit::Adjust,1);
-    if(pressed(VK_RETURN) && isToggle(menu.provider->options[menu.row]))
-        enqueue(Edit::Toggle,0);
+    if(pressed(VK_RETURN) && (isStyleChoice(menu,menu.row) || isToggle(menu.provider->options[menu.row])))
+        enqueue(Edit::Cycle,0);
     if(pressed('M'))startMove();
     if(!click) return menu;
     if(x<0||x>=l.width || y<0 || y>=l.height)return menu;
@@ -401,7 +446,7 @@ const Menu& updateMenu(HWND window,float w,float h,bool focused) {
             menu.row=row;++menu.revision;
             if(menu.ready && !optionLocked(menu,row) && x>=l.valueLeft && x<l.valueRight && y<94+(row%5)*40+36) {
                 const auto& option=menu.provider->options[row];
-                if(isToggle(option))enqueue(Edit::Toggle,0);
+                if(isStyleChoice(menu,row) || isToggle(option))enqueue(Edit::Cycle,0);
                 else {
                     menu.previewRow=row;menu.draggingValue=true;
                     dragOriginX=x;dragOriginValue=menu.previewValue=menu.values[row];

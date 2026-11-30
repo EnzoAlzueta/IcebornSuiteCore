@@ -30,6 +30,11 @@ int wmain(int argc,wchar_t** argv) {
             assert(std::wstring_view(localizedHealthName("Great Jagras"))==localizedSpecies(7));
             assert(std::wstring_view(localizedHealthName("Tigrex"))==localizedSpecies(61));
             assert(localizedTimer(ICEBORN_ROCKSTEADY) && localizedTimer(ICEBORN_TEMPORAL));
+            for(unsigned tool=0;tool<ICEBORN_TOOL_COUNT;++tool)
+                assert(wcslen(localizedTimer(ICEBORN_TOOL_FIRST+tool))>0);
+            for(unsigned item=ICEBORN_DASH_JUICE;item<=ICEBORN_HOT_DRINK;++item)
+                assert(wcslen(localizedTimer(item))>0);
+            for(unsigned i=0;i<ICEBORN_STATUS_COUNT;++i)assert(wcslen(localizedTimer(ICEBORN_STATUS_FIRST+i))>0);
             assert(!localizedSpecies(-1) && !localizedHealthName("custom row"));
         }
         assert(selectAutomaticLanguage("latam","english","ja")==Language::SpanishLatinAmerica);
@@ -102,7 +107,8 @@ int wmain(int argc,wchar_t** argv) {
     assert(samplePanels(mods,guiding).count==1);
     input.set(zone+0xaed0,305);
     assert(samplePanels(mods,guiding).count==0);
-    const auto* timers=argc>=6?loadTimers(std::filesystem::absolute(argv[5])):nullptr;
+    const IcebornHudTimerModule* hudTimers=nullptr;
+    const auto* timers=argc>=6?loadTimers(std::filesystem::absolute(argv[5]),&hudTimers):nullptr;
     Scene timerScene;
     if(argc>=6) {
         assert(timers && !loadTimers(file));
@@ -130,6 +136,12 @@ int wmain(int argc,wchar_t** argv) {
         assert(timerScene.timers[0].state==ICEBORN_TIMER_RECHARGING);
         assert(timerScene.timers[1].state==ICEBORN_TIMER_ACTIVE && timerScene.timers[1].seconds==120);
         assert(timerScene.timers[2].effect==ICEBORN_MIGHT_SEED && timerScene.timers[2].seconds==180);
+        if(hudTimers) {
+            input.set(effects+0x6c4,91.25f);
+            const auto overlap=samplePanels({},guiding,timers,hudTimers);
+            assert(overlap.timerCount==4 && overlap.timers[3].effect==ICEBORN_DEMON_POWDER &&
+                   overlap.timers[3].seconds==92 && localizedTimer(overlap.timers[3].effect));
+        }
         active[3]=83.2f;active[23]=90.f;cooldown[3]=360.f;
         input.set(equipment+0x99c,cooldown);input.set(equipment+0xa8c,active);
         input.set(effects+0x6a0,Attack{0,10});
@@ -161,7 +173,8 @@ int wmain(int argc,wchar_t** argv) {
     initializeSettings(std::filesystem::absolute("settings-test.ini"),hp);
     BOOL originalFullscreen{};require(chain->GetFullscreenState(&originalFullscreen,nullptr));
     int previousWidth=0;
-    for(int stage=0;stage!=(timers?16:13);++stage) {
+    for(int stage=0;stage<19;++stage) {
+        if(!timers && stage>=13 && stage<=15)continue;
         if(stage==1) {
             require(chain->ResizeBuffers(1,800,600,DXGI_FORMAT_UNKNOWN,0));
         }
@@ -189,6 +202,22 @@ int wmain(int argc,wchar_t** argv) {
         if(stage==13) {setPanelPlacement(Placement{});publish(timerScene);}
         if(stage==14) {auto combined=scene;combined.timerCount=timerScene.timerCount;combined.timers=timerScene.timers;publish(combined);}
         if(stage==15)publish({});
+        if(stage==16 || stage==17) {
+            Placement moved{};
+            moved.healthStyle=stage==16?HealthStyle::Compact:HealthStyle::Numbers;
+            moved.x_percent=100;moved.top_percent=100;
+            setPanelPlacement(moved);
+            publish(scene);
+        }
+        if(stage==18) {
+            Placement layout{};layout.compactTimers=true;layout.x_percent=0;layout.top_percent=10;
+            setTimerPlacement(layout);
+            Scene effects{};
+            effects.timerCount=2;effects.timers[0]={ICEBORN_HOT_DRINK,ICEBORN_TIMER_ACTIVE,90};
+            effects.timerPercent[0]=50;
+            effects.timers[1]={ICEBORN_DASH_JUICE,ICEBORN_TIMER_ACTIVE,77};effects.timerPercent[1]=101;
+            publish(effects);
+        }
         ComPtr<ID3D11Texture2D> back;require(chain->GetBuffer(0,IID_PPV_ARGS(&back)));
         ComPtr<ID3D11RenderTargetView> view;require(device->CreateRenderTargetView(back.Get(),nullptr,&view));
         const float gray=stage>=5 && stage<8?.25f:0.f;
@@ -241,7 +270,28 @@ int wmain(int argc,wchar_t** argv) {
             previousWidth=width;
             BOOL full{};require(chain->GetFullscreenState(&full,nullptr));assert(full==originalFullscreen);
         }
-        if(stage>=13) {
+        if(stage==16 || stage==17) {
+            unsigned letters=0,barPixels=0;
+            for(int y=0;y<600;++y)for(int x=0;x<800;++x) {
+                const auto* rgb=static_cast<const BYTE*>(map.pData)+y*map.RowPitch+4*x;
+                if(std::max({rgb[0],rgb[1],rgb[2]})<24)continue;
+                assert(x>=(stage==16?676:729) && y>=(stage==16?566:573));
+                if(rgb[0]>100 && rgb[1]>100 && rgb[2]>100)++letters;
+                if(crimson(x,y))++barPixels;
+            }
+            assert(letters>10 && (stage==16?barPixels>40:barPixels==0));
+            if(stage==17)setPanelPlacement(Placement{});
+        }
+        if(stage==18) {
+            auto green=[&](int x,int y) {
+                const auto* p=static_cast<const BYTE*>(map.pData)+y*map.RowPitch+4*x;
+                return p[1]>140 && p[1]>p[0]+20;
+            };
+            assert(green(10,60) && !green(100,60) && !green(10,79));
+            setTimerPlacement(Placement{-1,12,100,98,true});
+            publish({});
+        }
+        if(stage>=13 && stage<=15) {
             const auto* pixel=static_cast<const BYTE*>(map.pData)+105*map.RowPitch+597*4;
             assert((pixel[1]>pixel[0] && pixel[1]>150)==(stage!=15));
             assert(crimson(300,32)==(stage==14));
@@ -256,6 +306,31 @@ int wmain(int argc,wchar_t** argv) {
     }
     if(argc>4 || !chained)
         verifyInGameControls(win,hp,chained);
+    if(!chained) {
+        const auto ini=std::filesystem::absolute("buff-settings-test.ini");
+        initializeSettings(ini,false,false,true);
+        testMenuOpen();
+        auto tick=[&]()->const Menu& {serviceSettings();return updateMenu(win,800,600,true);};
+        tick();const auto& state=tick();
+        assert(state.ready && state.timers && state.row==2);
+        const MenuLayout layout(800,600);
+        const auto x=layout.left+420*layout.scale;
+        const auto y=layout.top+(110+40*timerStyleIndex)*layout.scale;
+        testMenuPointer(x,y,true);tick();
+        assert(state.row==timerStyleIndex && !state.draggingValue);
+        testMenuPointer(x+30,y,false);tick();tick();
+        assert(state.values[timerStyleIndex]==1 && timerPlacement().compactTimers);
+        testMenuKey(VK_RETURN);tick();tick();
+        assert(!timerPlacement().compactTimers);
+        testMenuKey(VK_RETURN);tick();tick();
+        testMenuKey('M');tick();testMenuPointer(360,240,true);tick();testMenuPointer(368,270,false);tick();tick();
+        testMenuKey(VK_ESCAPE);tick();
+        setTimerPlacement(Placement{});
+        initializeSettings(ini,false,false,true);
+        const auto saved=timerPlacement();assert(saved.compactTimers && saved.x_percent==46 && saved.top_percent==45);
+        initializeSettings(ini,false,false,false);
+        puts("PASS compact timer pixels, settings toggle and saved placement");
+    }
     if(argc==3) {
         const auto* crownModule=loadCrowns(std::filesystem::absolute(argv[2]));
         assert(crownModule && !loadCrowns(file));
@@ -340,6 +415,16 @@ int wmain(int argc,wchar_t** argv) {
         testMenuKey(initialScale>40?VK_LEFT:VK_RIGHT);tick();tick();
         const auto scale=crownSettings().scale;
         assert(scale==initialScale+(initialScale>40?-5:5));
+        const MenuLayout sizeMenu(800,600);
+        const float sizeX=sizeMenu.left+420*sizeMenu.scale;
+        const float sizeY=sizeMenu.top+(110+40*crownScaleIndex)*sizeMenu.scale;
+        testMenuPointer(sizeX,sizeY,true);tick();
+        assert(menu.draggingValue && menu.previewRow==crownScaleIndex);
+        const float delta=scale<=190?20.f:-20.f;
+        testMenuPointer(sizeX+delta*sizeMenu.scale,sizeY,true);tick();
+        assert(menu.previewValue==scale+(delta>0?10:-10) && crownSettings().scale==scale);
+        testMenuPointer(sizeX,sizeY,false);tick();tick();
+        assert(crownSettings().scale==scale);
         testMenuKey(VK_DOWN);tick();assert(menu.row==crownFixedIndex);
         if(!menu.values[crownFixedIndex]){testMenuKey(VK_RETURN);tick();tick();}
         testMenuKey(VK_DOWN);tick();assert(optionLocked(menu,crownDurationIndex));
@@ -411,7 +496,7 @@ int wmain(int argc,wchar_t** argv) {
                 ctx->CopyResource(copy.Get(),back.Get());
                 require(ctx->Map(copy.Get(),0,D3D11_MAP_READ,0,&map));
                 const auto* buff=static_cast<const BYTE*>(map.pData)+39*map.RowPitch+120*4;
-                const auto* mantle=static_cast<const BYTE*>(map.pData)+103*map.RowPitch+51*4;
+                const auto* mantle=static_cast<const BYTE*>(map.pData)+81*map.RowPitch+51*4;
                 const bool visible=buff[1]>160 && mantle[1]>160;
                 ctx->Unmap(copy.Get(),0);
                 return visible;

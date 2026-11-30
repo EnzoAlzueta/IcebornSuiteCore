@@ -64,7 +64,8 @@ void PanelPainter::fittedText(ID2D1RenderTarget* target,const wchar_t* text,IDWr
     target->SetTransform(saved);
 }
 void PanelPainter::draw(ID2D1RenderTarget* target, std::span<const IcebornRow> rows,
-                        float left, float top, float scale,float opacity,float backgroundOpacity) const {
+                        float left, float top, float scale,float opacity,float backgroundOpacity,
+                        meter::HealthStyle style) const {
     if (!brush_ || !std::isfinite(scale) || scale <= 0) return;
     D2D1_MATRIX_3X2_F original;
     target->GetTransform(&original);
@@ -87,13 +88,31 @@ void PanelPainter::draw(ID2D1RenderTarget* target, std::span<const IcebornRow> r
             name=meter::uiText(fallback);
         }
         const double ratio = static_cast<double>(r.current) / r.maximum;
-        const int n = swprintf_s(values, L"%g / %g (%.2f%%)", r.current, r.maximum, ratio * 100);
-        const float y=healthStep*static_cast<float>(i);
-        if(backgroundOpacity>0.f) {
+        const auto dimensions=healthDimensions(style);
+        const float y=dimensions.step*static_cast<float>(i);
+        if(backgroundOpacity>0.f && style!=meter::HealthStyle::Numbers) {
             brush_->SetOpacity(1.f);
-            box(0,y,healthWidth,y+healthHeight,0x000000,backgroundOpacity);
+            box(0,y,dimensions.width,y+dimensions.height,0x000000,backgroundOpacity);
         }
         brush_->SetOpacity(opacity);
+        if(style==meter::HealthStyle::Numbers) {
+            swprintf_s(values,L"%g / %g",r.current,r.maximum);
+            brush_->SetColor(D2D1::ColorF(0x100e0c));
+            fittedText(target,values,healthValues_.Get(),D2D1::RectF(1,y+1,dimensions.width,y+19));
+            brush_->SetColor(D2D1::ColorF(0xf1e6cf));
+            fittedText(target,values,healthValues_.Get(),D2D1::RectF(0,y,dimensions.width-1,y+18));
+            continue;
+        }
+        if(style==meter::HealthStyle::Compact) {
+            swprintf_s(values,L"%.0f%%",ratio*100);
+            brush_->SetColor(D2D1::ColorF(0xf1e6cf));
+            fittedText(target,name,detail_.Get(),D2D1::RectF(4,y,145,y+18));
+            fittedText(target,values,healthValues_.Get(),D2D1::RectF(147,y,186,y+18));
+            box(4,y+18,186,y+22,0x46332b);
+            box(4,y+18,4+182*static_cast<float>(ratio),y+22,0xb84e41);
+            continue;
+        }
+        const int n = swprintf_s(values, L"%g / %g (%.2f%%)", r.current, r.maximum, ratio * 100);
         box(0,y+2,2,y+21,0xa68a61);
         brush_->SetColor(D2D1::ColorF(0xf1e6cf));
         fittedText(target,name,healthTitle_.Get(),D2D1::RectF(11,y+1,201,y+24));
@@ -112,7 +131,7 @@ void PanelPainter::draw(ID2D1RenderTarget* target, std::span<const IcebornRow> r
     brush_->SetOpacity(1.f);
 }
 void PanelPainter::drawTimers(ID2D1RenderTarget* target,std::span<const IcebornTimerRow> rows,
-                              float left,float top,float scale) const {
+                              float left,float top,float scale,std::span<const uint8_t> progress) const {
     D2D1_MATRIX_3X2_F saved;
     target->GetTransform(&saved);
     target->SetTransform(D2D1::Matrix3x2F::Scale(scale,scale)*
@@ -123,6 +142,25 @@ void PanelPainter::drawTimers(ID2D1RenderTarget* target,std::span<const IcebornT
         if(!label || (row.state!=ICEBORN_TIMER_ACTIVE && row.state!=ICEBORN_TIMER_RECHARGING) ||
            row.seconds>3600 || (!row.seconds && row.state!=ICEBORN_TIMER_ACTIVE))continue;
         const bool recharge=row.state==ICEBORN_TIMER_RECHARGING;
+        if(i<progress.size()) {
+            const auto dims=timerDimensions(true);
+            const float y=dims.step*static_cast<float>(i);
+            const float width=dims.width;
+            brush_->SetColor(D2D1::ColorF(0x151917,.82f));
+            target->FillRectangle(D2D1::RectF(0,y,width,y+dims.height),brush_.Get());
+            if(progress[i]<=100) {
+                brush_->SetColor(D2D1::ColorF(0x41443e));
+                target->FillRectangle(D2D1::RectF(0,y,width,y+2),brush_.Get());
+                brush_->SetColor(D2D1::ColorF(recharge?0xc3a675:row.seconds<=10?0xffb05c:0x83c5a2));
+                target->FillRectangle(D2D1::RectF(0,y,width*progress[i]/100.f,y+2),brush_.Get());
+            }
+            brush_->SetColor(D2D1::ColorF(0xf2ebd9));
+            fittedText(target,label,detail_.Get(),D2D1::RectF(3,y+3,width-52,y+21));
+            wchar_t value[32]{};
+            swprintf_s(value,L"%ls%u:%02u",recharge?L"↻ ":L"",row.seconds/60,row.seconds%60);
+            fittedText(target,value,healthValues_.Get(),D2D1::RectF(width-52,y+3,width-3,y+21));
+            continue;
+        }
         const float y=timerStep*static_cast<float>(i);
         brush_->SetColor(D2D1::ColorF(0x151917,.94f));
         target->FillRectangle(D2D1::RectF(0,y,timerWidth,y+timerHeight),brush_.Get());
@@ -264,6 +302,12 @@ void PanelPainter::drawMenu(ID2D1RenderTarget* t,const meter::Menu& e,float w,fl
                 wcscpy_s(value,L"Modo fijo");
                 textRight=right-8;
             }
+            else if(meter::isStyleChoice(e,i)) {
+                constexpr const wchar_t* styles[]{L"Completo",L"Compacto",L"Solo números"};
+                wcscpy_s(value,e.timers?(current?L"Minimalista":L"Normal"):styles[std::clamp(current,0,2)]);
+                label(right-28,y+7,right-5,y+31,L"↻",selected?teal:gold,title_.Get());
+                textRight=right-30;
+            }
             else if(meter::isToggle(option)) {
                 wcscpy_s(value,current?L"Activado":L"Desactivado");
                 box(right-39,y+11,right-9,y+26,current?0x35534b:0x272d28);
@@ -293,7 +337,7 @@ void PanelPainter::drawMenu(ID2D1RenderTarget* t,const meter::Menu& e,float w,fl
         }
         box(18,340,522,341,rule);
         const wchar_t* hint=meter::optionLocked(e,e.row)?L"Desactivá Dejar lista fija para cambiar la duración":
-            meter::isToggle(e.provider->options[e.row])?
+            (meter::isStyleChoice(e,e.row) || meter::isToggle(e.provider->options[e.row]))?
             L"Clic o Enter: alternar    ·    Tab: mod    ·    ↑↓: fila    ·    Esc: cerrar":
             L"Arrastrar el valor o ← → para ajustar    ·    Tab: mod    ·    ↑↓: fila    ·    Esc: cerrar";
         label(20,347,532,369,e.rejected?L"El ajuste no se pudo aplicar":hint,e.rejected?gold:muted,detail_.Get());

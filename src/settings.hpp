@@ -5,16 +5,16 @@
 #include "../sdk/preview-dev.1/iceborn_preview.hpp"
 #include "../sdk/settings-dev.1/iceborn_settings.h"
 namespace meter {
-void initializeSettings(const std::filesystem::path&,bool,bool crowns=false);
+void initializeSettings(const std::filesystem::path&,bool,bool crowns=false,bool timers=false);
 int loadBackgroundPercent(const std::filesystem::path&,const wchar_t*,int defaultPercent,int panelOpacity);
 void markMenuSurfaceReady();
 void findDamageSettings();
 void serviceSettings();
 struct Menu {
     bool open=false, moving=false, ready=false, rejected=false;
-    bool damage=false, crown=false;
+    bool damage=false, crown=false, timers=false;
     const IcebornSettings* provider=nullptr;
-    std::array<const IcebornSettings*,3> tabs{};
+    std::array<const IcebornSettings*,4> tabs{};
     int tabCount=0;
     std::array<int32_t,64> values{};
     int row=2,x=50,y=2;
@@ -33,7 +33,11 @@ struct MenuLayout {
 inline bool isToggle(const IcebornSetting& option) {
     return option.minimum==0 && option.maximum==1;
 }
-inline constexpr int healthOpacityIndex=4, healthBackgroundIndex=5, healthMissionModeIndex=6;
+inline constexpr int healthOpacityIndex=4, healthBackgroundIndex=5, healthStyleIndex=6, healthMissionModeIndex=7;
+inline constexpr int timerStyleIndex=3;
+inline bool isStyleChoice(const Menu& menu,int index) {
+    return menu.timers?index==timerStyleIndex:!menu.damage && !menu.crown && index==healthStyleIndex;
+}
 inline constexpr int crownScaleIndex=2, crownFixedIndex=3, crownDurationIndex=4, crownOpacityIndex=5,
     crownBackgroundIndex=6;
 inline bool optionLocked(const Menu& menu,int index) {

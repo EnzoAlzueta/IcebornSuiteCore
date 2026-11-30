@@ -9,6 +9,7 @@
 #include "../sdk/timer-dev.1/iceborn_timer.h"
 #include "../sdk/crown-dev.1/iceborn_crown.h"
 #include "../sdk/hud-timer-dev.1/iceborn_hud_timer.h"
+#include "../sdk/hud-timer-dev.2/iceborn_extended_effects.h"
 
 namespace meter {
 extern std::atomic<bool> stopping;
@@ -36,16 +37,20 @@ struct Scene {
     uint32_t count{};
     std::array<IcebornRow, ICEBORN_MAX_ROWS> rows{};
     uint32_t timerCount{};
-    std::array<IcebornTimerRow, ICEBORN_MAX_TIMERS> timers{};
+    std::array<IcebornTimerRow, ICEBORN_EXTENDED_HUD_CAPACITY> timers{};
+    std::array<uint8_t,ICEBORN_EXTENDED_HUD_CAPACITY> timerPercent{}; // 101 when the maximum is unavailable.
     uint32_t crownCount{};
     std::array<CrownNotice,maxCrownNotices> crowns{};
     BuffHudBars buffHud;
 };
+enum class HealthStyle { Full, Compact, Numbers };
 struct Placement {
     int left=-1, top_percent=2, scale_percent=100, x_percent=-1;
     bool visible=true;
     int opacity_percent=100;
     int background_percent=84;
+    HealthStyle healthStyle=HealthStyle::Full;
+    bool compactTimers=false;
     bool operator==(const Placement&) const = default;
 };
 Placement panelPlacement();

@@ -87,7 +87,7 @@ void drawOverlay(void* raw, UINT flags) {
     const auto viewport=g.target ? g.target->GetSize() : D2D1::SizeF(float(client.right),float(client.bottom));
     const auto& menu=updateMenu(g.window,viewport.width,viewport.height,true);
     auto placement=panelPlacement();
-    const bool editingHealth=menu.open && !menu.damage && !menu.crown;
+    const bool editingHealth=menu.open && !menu.damage && !menu.crown && !menu.timers;
     if(editingHealth && menu.moving) {
         placement.x_percent=menu.x;placement.top_percent=menu.y;
     }
@@ -98,6 +98,7 @@ void drawOverlay(void* raw, UINT flags) {
         case 2: placement.scale_percent=menu.previewValue;break;
         case healthOpacityIndex: placement.opacity_percent=menu.previewValue;break;
         case healthBackgroundIndex: placement.background_percent=menu.previewValue;break;
+        case healthStyleIndex: placement.healthStyle=static_cast<HealthStyle>(menu.previewValue);break;
         }
     }
     const auto previous = g.scene.revision;
@@ -107,8 +108,21 @@ void drawOverlay(void* raw, UINT flags) {
     const auto count=useExample?1u:g.scene.count;
     const auto* rows=useExample?&example:g.scene.rows.data();
     const bool showHealth=editingHealth || (!menu.open && placement.visible && count);
-    const auto timers=g.scene.timerCount && !menu.open?timerPlacement():Placement{};
-    const bool showTimers=!menu.open && g.scene.timerCount && timers.visible;
+    const bool editingTimers=menu.open && menu.timers;
+    auto timers=(g.scene.timerCount && !menu.open) || editingTimers?timerPlacement():Placement{};
+    if(editingTimers) {
+        if(menu.moving) {timers.x_percent=menu.x;timers.top_percent=menu.y;}
+        if(menu.previewRow==0)timers.x_percent=menu.previewValue;
+        if(menu.previewRow==1)timers.top_percent=menu.previewValue;
+        if(menu.previewRow==2)timers.scale_percent=menu.previewValue;
+    }
+    static constexpr IcebornTimerRow exampleTimer{ICEBORN_MIGHT_SEED,ICEBORN_TIMER_ACTIVE,90};
+    static constexpr uint8_t examplePercent=50;
+    const bool useTimerExample=editingTimers && !g.scene.timerCount;
+    const auto timerCount=useTimerExample?1u:g.scene.timerCount;
+    const auto* timerRows=useTimerExample?&exampleTimer:g.scene.timers.data();
+    const auto* timerPercent=useTimerExample?&examplePercent:g.scene.timerPercent.data();
+    const bool showTimers=editingTimers || (!menu.open && timerCount && timers.visible);
     const bool editingCrowns=menu.open && menu.crown;
     const bool showCrowns=editingCrowns || (!menu.open && g.scene.crownCount);
     auto crowns=showCrowns?crownSettings():CrownSettings{};
@@ -150,11 +164,12 @@ void drawOverlay(void* raw, UINT flags) {
     if (hr == S_FALSE) { check(g, g.surface.composite()); return; }
     if (!check(g,hr)) return;
 
-    const float stackHeight=PanelPainter::healthHeight+PanelPainter::healthStep*(std::max(count,1u)-1);
+    const auto dimensions=PanelPainter::healthDimensions(placement.healthStyle);
+    const float stackHeight=dimensions.height+dimensions.step*(std::max(count,1u)-1);
     const float preferredScale=std::clamp(size.height/1080.f,.65f,1.8f)*placement.scale_percent/100.f;
-    const float scale=std::min({preferredScale,size.width*.58f/PanelPainter::healthWidth,
+    const float scale=std::min({preferredScale,size.width*.58f/dimensions.width,
                                 std::max(1.f,size.height-12.f)/stackHeight});
-    const float width=PanelPainter::healthWidth*scale;
+    const float width=dimensions.width*scale;
     g.cachedPlacement=placement;
     g.cachedTimers=timers;
     g.cachedCrowns=crowns;
@@ -175,16 +190,18 @@ void drawOverlay(void* raw, UINT flags) {
     if(showHealth)panelBounds[panelCount++]=bounds;
     float timerLeft=0,timerTop=0,timerScale=0;
     if(showTimers) {
-        const float logicalHeight=PanelPainter::timerHeight+PanelPainter::timerStep*(g.scene.timerCount-1);
+        const auto dims=PanelPainter::timerDimensions(timers.compactTimers);
+        const float logicalHeight=dims.height+dims.step*(timerCount-1);
         timerScale=std::min({std::clamp(size.height/1080.f,.75f,1.8f)*timers.scale_percent/100.f,
-                             size.width/PanelPainter::timerWidth,size.height/logicalHeight});
-        const float timerWidth=PanelPainter::timerWidth*timerScale,timerHeight=logicalHeight*timerScale;
+                             size.width/dims.width,size.height/logicalHeight});
+        const float timerWidth=dims.width*timerScale,timerHeight=logicalHeight*timerScale;
         timerLeft=(size.width-timerWidth)*timers.x_percent/100.f;
         timerTop=std::clamp(size.height*timers.top_percent/100.f,0.f,size.height-timerHeight);
+        if(editingTimers && !menu.moving)timerTop=area.displayTop(timerLeft,timerTop,timerWidth,timerHeight);
         const auto rect=D2D1::RectF(std::floor(timerLeft),std::floor(timerTop),
                                    std::ceil(timerLeft+timerWidth),std::ceil(timerTop+timerHeight));
         panelBounds[panelCount++]=rect;
-        bounds=showHealth?D2D1::RectF(std::min(bounds.left,rect.left),std::min(bounds.top,rect.top),
+        if(!menu.open)bounds=showHealth?D2D1::RectF(std::min(bounds.left,rect.left),std::min(bounds.top,rect.top),
                                      std::max(bounds.right,rect.right),std::max(bounds.bottom,rect.bottom)):rect;
     }
     static constexpr CrownNotice crownExample{1,ICEBORN_CROWN_LARGE_GOLD};
@@ -224,12 +241,13 @@ void drawOverlay(void* raw, UINT flags) {
     g.context->PushAxisAlignedClip(bounds,D2D1_ANTIALIAS_MODE_ALIASED);
     g.context->Clear(D2D1::ColorF(0,0.f));
     if(showHealth)g.painter.draw(g.context.Get(),{rows,count},left,top,scale,
-        placement.opacity_percent/100.f,placement.background_percent/100.f);
-    if(showTimers)g.painter.drawTimers(g.context.Get(),{g.scene.timers.data(),g.scene.timerCount},timerLeft,timerTop,timerScale);
+        placement.opacity_percent/100.f,placement.background_percent/100.f,placement.healthStyle);
+    if(showTimers)g.painter.drawTimers(g.context.Get(),{timerRows,timerCount},timerLeft,timerTop,timerScale,
+        {timerPercent,timers.compactTimers?timerCount:0u});
     if(showCrowns)g.painter.drawCrowns(g.context.Get(),crownRows,crownLeft,crownTop,crownScale,
         crowns.opacity/100.f,crowns.backgroundPercent/100.f);
     if(showBuffBars)g.painter.drawBuffBars(g.context.Get(),{hud.rows.data(),hud.count});
-    if(menu.open) g.painter.drawMenu(g.context.Get(),menu,size.width,size.height,showHealth || paintedMeter || editingCrowns);
+    if(menu.open) g.painter.drawMenu(g.context.Get(),menu,size.width,size.height,showHealth || paintedMeter || editingCrowns || editingTimers);
     g.menuRevision=menu.revision;
     g.paintedLanguageRevision=language;
     g.context->PopAxisAlignedClip();

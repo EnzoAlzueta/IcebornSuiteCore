@@ -16,7 +16,7 @@ The runtime and clean-install bootstrap are built with build-core.cmd. Pass an a
 
 Graphics sources dx11_surface, dxgi_bridge, hooks, process_com_ptr and the XInput bootstrap derive from the published Damage Meter 0.6.17 source archive (commit 9edde329a7f6b4bd3fb6bea7d1899f2c94d13092). Core adapted the bootstrap destination, DX11 discovery selection and window-class names. The published MIT notice is licenses/Damage-Meter-MIT.txt; MinHook includes its original upstream record and license in third_party/minhook. Core's hash helper uses the local native HP diagnostic implementation.
 
-The build directory contains iceborn_suite_core.dll, iceborn_suite_adapter.dll, xinput9_1_0.dll, loader_host.exe and render_dx11.exe. Monster Info's dist directory contains both field-test ZIPs with cohort manifests, SDK hash and licenses. Shared keyboard handling, localization, DX12, independent package upgrade selection and combined performance measurements are pending.
+The build directory contains iceborn_suite_core.dll, iceborn_suite_adapter.dll, xinput9_1_0.dll, loader_host.exe and render_dx11.exe. Monster Info's dist directory contains both field-test ZIPs with cohort manifests, SDK hash and licenses. DX12 is supported from runtime 0.1.0-dev.22 (D3D11On12 composite, tests/render_dx12.cpp). Shared keyboard handling, localization, independent package upgrade selection and combined performance measurements are pending.
 
 ## Timer SDK timer-dev.1
 

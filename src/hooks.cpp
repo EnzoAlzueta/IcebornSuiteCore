@@ -224,7 +224,8 @@ bool bootstrapLateHooks(IDXGIFactory2* factory) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"IceborneDamageMeterBootstrap";
+    // Distinct from the meter's class: either side's UnregisterClass must not break the other.
+    wc.lpszClassName = L"IcebornSuiteDX12Bootstrap";
     if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
     HWND window = CreateWindowW(wc.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 8, 8,
         nullptr, nullptr, wc.hInstance, nullptr);
@@ -313,8 +314,9 @@ bool installHooks() {
     if (SUCCEEDED(factory.As(&one))) ok = patch(one.Get(), 10, reinterpret_cast<void*>(&create)) && ok;
     log("DXGI factory hooks %s", ok ? "installed" : "failed");
     const bool late11 = bootstrapLateHooks11(factory.Get());
-    const bool late12 = false; // DX11 field cohort
-    // A machine without DX12 must still be able to render the DX11 meter.
+    // Late DX12 attachment needs the queue-discovery hook; early attachment uses the factory hooks.
+    const bool late12 = bootstrapLateHooks(factory.Get());
+    // A machine without DX12 must still be able to render the DX11 panels.
     return ok && (late11||late12);
 }
 void removeHooks() {

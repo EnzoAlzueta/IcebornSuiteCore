@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <d2d1_1.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
 
 namespace meter {
 using Microsoft::WRL::ComPtr;
@@ -14,7 +16,8 @@ struct Graphics {
     Dx11Surface surface;
     PanelPainter painter;
     ComPtr<IDXGISwapChain> chain;
-    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11Device> device;          // DX11 game device, or null on DX12.
+    ComPtr<ID3D12CommandQueue> queue;     // DX12 game direct queue, or null on DX11.
     ComPtr<ID2D1DeviceContext> context;
     ComPtr<ID2D1Bitmap1> target;
     HWND window{};
@@ -30,8 +33,10 @@ Graphics& graphics() { static auto* g = new Graphics; return *g; }
 HRESULT initialize(Graphics& g) {
     ComPtr<ID3D11Device> ui;
     ComPtr<ID3D11DeviceContext> immediate;
-    HRESULT hr = g.surface.initialize(g.device.Get(), &ui, &immediate);
+    HRESULT hr = g.queue ? g.surface.initialize12(g.queue.Get(), &ui, &immediate)
+                         : g.surface.initialize(g.device.Get(), &ui, &immediate);
     if (FAILED(hr)) return hr;
+    log("Panel renderer ready (%s).", g.queue ? "DX12 via D3D11On12" : "DX11");
     ComPtr<IDXGIDevice> dxgi;
     hr = ui.As(&dxgi);
     if (FAILED(hr)) return hr;
@@ -56,7 +61,7 @@ bool check(Graphics& g, HRESULT hr) {
     if (SUCCEEDED(hr)) return true;
     suspendMenu(g.window);
     g.failed = true;
-    log("DX11 panel disabled, HRESULT %08lx", hr);
+    log("%s panel disabled, HRESULT %08lx", g.queue ? "DX12" : "DX11", hr);
     return false;
 }
 }
@@ -67,8 +72,15 @@ bool attachSwapchain(void* raw, IUnknown* device) {
     ComPtr<IDXGISwapChain> chain;
     DXGI_SWAP_CHAIN_DESC desc{};
     if (FAILED(static_cast<IDXGISwapChain*>(raw)->QueryInterface(IID_PPV_ARGS(&chain))) ||
-        FAILED(chain->GetDesc(&desc)) || !desc.OutputWindow ||
-        FAILED(device->QueryInterface(IID_PPV_ARGS(&g.device)))) return false;
+        FAILED(chain->GetDesc(&desc)) || !desc.OutputWindow) return false;
+    // DX11 passes the game device; DX12 passes the queue that presents this swapchain.
+    if (FAILED(device->QueryInterface(IID_PPV_ARGS(&g.device)))) {
+        ComPtr<IDXGISwapChain3> indexed;
+        if (FAILED(device->QueryInterface(IID_PPV_ARGS(&g.queue))) || FAILED(chain.As(&indexed))) {
+            g.queue.Reset();
+            return false;
+        }
+    }
     g.chain = chain;
     g.window = desc.OutputWindow;
     markMenuSurfaceReady();

@@ -49,7 +49,7 @@ DWORD WINAPI start(void*) {
         const auto user=suite/L"user";
         std::filesystem::create_directories(user);
         std::ofstream diagnostic(user/L"core-dev5.log",std::ios::app);
-        diagnostic<<"Core 0.1.0-dev.21: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
+        diagnostic<<"Core 0.1.0-dev.22: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
         const auto ini=user/L"core.ini";
         initializeLanguage(ini);
         diagnostic<<"HUD language: "<<languageCode()<<std::endl;

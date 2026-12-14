@@ -8,6 +8,8 @@ Shared DX11 runtime for the Iceborn Suite HUDs. Tracker downloads already includ
 
 **0.1.0-dev.21 — DX11 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker and Crown Tracker. Use the standalone Core ZIP to update an existing installation. Dev.21 adds click-to-cycle layouts and crown notification size. Earlier builds added game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
 
+**Source 0.1.0-dev.22 adds DirectX 12 support.** The HUD panels now draw in DX12 through D3D11On12 on the game's own command queue. The player confirmed DX12 and DX11 in the real game. Release packages still ship dev.21 until the dev.22 ZIPs are published.
+
 [Install](#install) · [Controls](#default-controls) · [Language](#language) · [Validation](#validation) · [Build](#build-and-contribute)
 
 ## Features
@@ -42,7 +44,7 @@ The HUD follows the game language selected in Steam. Supported languages are Eng
 
 ## Requirements and limits
 
-Monster Hunter: World / Iceborne on Windows x64, supported Steam executable build 421810 and DirectX 11.
+Monster Hunter: World / Iceborne on Windows x64, supported Steam executable build 421810, DirectX 11 or DirectX 12 (DX12 from dev.22).
 
 Core alone has no gameplay panel. The menu shown in the images has Monster Info installed.
 

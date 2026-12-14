@@ -2,13 +2,13 @@
 
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/imkyril)
 
-Shared DX11 runtime for the Iceborn Suite HUDs. Tracker downloads already include Core. The standalone package updates installed trackers.
+Shared DX11/DX12 runtime for the Iceborn Suite HUDs. Tracker downloads already include Core. The standalone package updates installed trackers.
 
 ![Shared settings menu showing the Monster health page in English. HUD preview with sample data.](assets/readme/hud-detail.png)
 
-**0.1.0-dev.21 — DX11 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker and Crown Tracker. Use the standalone Core ZIP to update an existing installation. Dev.21 adds click-to-cycle layouts and crown notification size. Earlier builds added game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
+**0.1.0-dev.22 — DX11/DX12 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker and Crown Tracker. Use the standalone Core ZIP to update an existing installation. Dev.21 adds click-to-cycle layouts and crown notification size. Earlier builds added game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
 
-**Source 0.1.0-dev.22 adds DirectX 12 support.** The HUD panels now draw in DX12 through D3D11On12 on the game's own command queue. The player confirmed DX12 and DX11 in the real game. Release packages still ship dev.21 until the dev.22 ZIPs are published.
+**0.1.0-dev.22 adds DirectX 12 support.** The HUD panels now draw in DX12 through D3D11On12 on the game's own command queue. The player confirmed DX12 and DX11 in the real game.
 
 [Install](#install) · [Controls](#default-controls) · [Language](#language) · [Validation](#validation) · [Build](#build-and-contribute)
 
@@ -60,13 +60,13 @@ Isolated DX11 rendering tests covered all 13 interface languages and the Latin A
 
 Check `nativePC/IcebornSuite/user/core-dev5.log` for the supported build and loaded modules. Preserve `core.ini` and the Damage Meter settings, history and hunt archive.
 
-To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.21/iceborn_suite_core.dll`. Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
+To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.22/iceborn_suite_core.dll` (and any older runtime folders). Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
 
 ## Build and contribute
 
 Run `build-core.cmd` with the Visual Studio C++ x64 build tools installed. Run `build\render_dx11.exe --locales` to check language selection and localized labels. The optional graphics fixture accepts a built Monster Info module.
 
-Core dev.21 loads specific suite module IDs from versioned paths. Adding a new module ID requires a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
+Core dev.22 loads specific suite module IDs from versioned paths. Adding a new module ID requires a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
 
 Include your Core and module versions, loader, game language and reproduction steps in [bug reports](https://github.com/EnzoAlzueta/IcebornSuiteCore/issues).
 

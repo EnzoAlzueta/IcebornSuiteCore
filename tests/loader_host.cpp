@@ -21,9 +21,13 @@ int wmain(int argc,wchar_t** argv) {
         while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) {TranslateMessage(&msg);DispatchMessageW(&msg);}
         const bool adapter=GetModuleHandleW(L"iceborn_suite_adapter.dll")!=nullptr;
         const bool core=GetModuleHandleW(L"iceborn_suite_core.dll")!=nullptr;
-        const bool foreign=std::wstring_view(argv[1])!=L"clean";
-        if(adapter && core && (!foreign || (GetModuleHandleW(L"xinput9_1_0.chain.dll") &&
-                                            GetModuleHandleW(L"iceborne_damage_meter.dll")))) {
+        // companion: either Iceborn root proxy must start both the adapter and the installed meter.
+        const std::wstring_view mode(argv[1]);
+        const bool companion=mode==L"companion";
+        const bool foreign=mode!=L"clean" && !companion;
+        const bool meter=GetModuleHandleW(L"iceborne_damage_meter.dll")!=nullptr;
+        if(adapter && core && (!companion || meter) &&
+           (!foreign || (GetModuleHandleW(L"xinput9_1_0.chain.dll") && meter))) {
             wchar_t selected[32768]{};
             if(!GetModuleFileNameW(GetModuleHandleW(L"iceborn_suite_core.dll"),selected,32768))return 8;
             if(argc==3 && std::filesystem::path(selected).parent_path().filename()!=argv[2])return 9;

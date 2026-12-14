@@ -1,4 +1,4 @@
-// Original MIT-licensed bootstrap. Starts the shared suite adapter.
+// Original MIT-licensed bootstrap. Starts the shared suite adapter and, if installed, Iceborne Damage Meter.
 #include <windows.h>
 #include <Xinput.h>
 #include <string>
@@ -50,14 +50,32 @@ DWORD WINAPI start(void*) {
         const std::wstring root = ownPath.substr(0, end + 1);
         // Prevent an accidentally misplaced proxy from loading plugins elsewhere.
         if (_wcsicmp(root.c_str(), executable.substr(0, separator + 1).c_str()) != 0) return 0;
-        const std::wstring plugin = root + L"nativePC\\plugins\\iceborn_suite_adapter.dll";
-        const HMODULE loaded = LoadLibraryExW(plugin.c_str(), nullptr,
-            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        const DWORD error = loaded ? ERROR_SUCCESS : GetLastError();
+        // Load this mod, then Iceborne Damage Meter if it is installed. Whichever Iceborn
+        // proxy ends up in the game folder then starts both without a general plugin loader.
+        // A loader that already loaded a plugin only adds a reference: no second start.
+        struct Plugin { const wchar_t* file; const char* label; bool optional; };
+        const Plugin plugins[] = {
+            {L"iceborn_suite_adapter.dll", "Iceborn Suite bootstrap", false},
+            {L"iceborne_damage_meter.dll", "Companion Iceborne Damage Meter", true},
+        };
+        std::string report;
+        for (const Plugin& plugin : plugins) {
+            const std::wstring path = root + L"nativePC\\plugins\\" + plugin.file;
+            if (plugin.optional && GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+                report += std::string(plugin.label) + ": not installed\n";
+                continue;
+            }
+            const HMODULE loaded = LoadLibraryExW(path.c_str(), nullptr,
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+            const DWORD error = loaded ? ERROR_SUCCESS : GetLastError();
+            char line[160]{};
+            sprintf_s(line, "%s: %s (Win32 error %lu)\n", plugin.label,
+                loaded ? "plugin loaded" : "plugin could not be loaded", error);
+            report += line;
+        }
         FILE* log = nullptr;
         if (_wfopen_s(&log, (root + L"iceborn_suite_bootstrap.log").c_str(), L"wb") == 0 && log) {
-            fprintf(log, "Iceborn Suite bootstrap: %s (Win32 error %lu)\n",
-                loaded ? "plugin loaded" : "plugin could not be loaded", error);
+            fputs(report.c_str(), log);
             fclose(log);
         }
     } catch (...) { /* A failed optional mod must not stop XInput forwarding. */ }

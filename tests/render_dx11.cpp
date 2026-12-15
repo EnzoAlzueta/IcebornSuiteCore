@@ -1,5 +1,6 @@
 #include "../src/sampling.hpp"
 #include "../src/crowns.hpp"
+#include "../src/clock.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <cassert>
@@ -470,6 +471,30 @@ int wmain(int argc,wchar_t** argv) {
                saved.backgroundPercent==background);
         testMenuKey(VK_ESCAPE);assert(!tick().open);
         puts("PASS independent 0-100% backgrounds, legacy preferences and settings persistence");
+        {
+            static const IcebornClockModule testClock{sizeof(IcebornClockModule),ICEBORN_CLOCK_ABI,ICEBORN_CLOCK_PERIOD_MS,
+                [](uint32_t,char* text,uint32_t capacity)->uint32_t{return strcpy_s(text,capacity,"14:05")?0u:5u;}};
+            ClockFeed clockFeed(&testClock);
+            Scene timeOnly{};clockFeed.show(timeOnly,1000);
+            assert(!strcmp(timeOnly.clock,"14:05"));
+            publish(timeOnly);
+            ctx->ClearRenderTargetView(view.Get(),clear);
+            require(chain->Present(0,0));
+            ctx->CopyResource(copy.Get(),back.Get());
+            require(ctx->Map(copy.Get(),0,D3D11_MAP_READ,0,&map));
+            // Default 98%,2% at 800x600: scale .75, left 713, top 12.
+            const auto* accent=static_cast<const BYTE*>(map.pData)+20*map.RowPitch+714*4;
+            assert(accent[0]>180 && accent[1]>140 && accent[2]<140);
+            {
+                std::ofstream image("clock.ppm",std::ios::binary);
+                image<<"P6\n800 600\n255\n";
+                for(unsigned y=0;y<600;++y) for(unsigned x=0;x<800;++x)
+                    image.write(static_cast<const char*>(map.pData)+y*map.RowPitch+4*x,3);
+            }
+            ctx->Unmap(copy.Get(),0);
+            publish({});
+            puts("PASS DX11 clock pixels");
+        }
         wchar_t buf[32768]{};
         const DWORD length=GetEnvironmentVariableW(L"ICEBORN_TEST_BUFF_HUD",buf,32768);
         if(length && length<32768) {

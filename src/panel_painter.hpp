@@ -13,7 +13,7 @@ class PanelPainter {
     Microsoft::WRL::ComPtr<IDWriteFactory> factory_;
     void fittedText(ID2D1RenderTarget*, const wchar_t*, IDWriteTextFormat*, D2D1_RECT_F) const;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> title_, detail_, heading_;
-    Microsoft::WRL::ComPtr<IDWriteTextFormat> healthTitle_, healthValues_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> healthTitle_, healthValues_, clock_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush_;
 public:
     static constexpr float healthWidth=384.f, healthHeight=36.f, healthStep=44.f;
@@ -28,6 +28,7 @@ public:
         return compact?PanelDimensions{166.f,21.f,25.f}:PanelDimensions{timerWidth,timerHeight,timerStep};
     }
     static constexpr float crownWidth=250.f,crownHeight=30.f,crownStep=34.f;
+    static constexpr float clockWidth=96.f,clockHeight=30.f;
     HRESULT initialize(ID2D1RenderTarget* target);
     void drawMenu(ID2D1RenderTarget*,const meter::Menu&,float w,float h,bool realHealth) const;
     // Caller owns BeginDraw/EndDraw so all modules share a pass.
@@ -38,5 +39,7 @@ public:
                     std::span<const uint8_t> progress={}) const;
     void drawCrowns(ID2D1RenderTarget*,std::span<const meter::CrownNotice>,float left,float top,
                     float scale,float opacity,float backgroundOpacity) const;
+    void drawClock(ID2D1RenderTarget*,const wchar_t* text,float left,float top,float scale,
+                   float opacity,float backgroundOpacity,bool accent=true) const;
     void drawBuffBars(ID2D1RenderTarget*,std::span<const IcebornHudBar>) const;
 };

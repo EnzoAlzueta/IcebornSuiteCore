@@ -4,6 +4,7 @@
 //   late:  hooks installed afterwards (ExecuteCommandLists queue discovery).
 #include "../src/sampling.hpp"
 #include "../src/settings.hpp"
+#include "../src/clock.hpp"
 #include <d3d12.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
@@ -25,6 +26,14 @@ void log(const char* fmt,...) {
 std::array<unsigned,2> fixtureDrawCounts();
 }
 namespace {
+unsigned clockCalls=0;
+uint32_t fakeClockSample(uint32_t flags,char* text,uint32_t capacity) {
+    ++clockCalls;
+    const int n=snprintf(text,capacity,"%s",(flags&ICEBORN_CLOCK_24H)?"14:05":"2:05 PM");
+    return n>0 && uint32_t(n)<capacity?uint32_t(n):0;
+}
+const IcebornClockModule fakeClock{sizeof(IcebornClockModule),ICEBORN_CLOCK_ABI,ICEBORN_CLOCK_PERIOD_MS,fakeClockSample};
+bool clockGold(const uint8_t* p) {return p[0]>180 && p[1]>140 && p[2]<140;}
 void require(HRESULT hr,const char* what) {
     if(FAILED(hr)) {fprintf(stderr,"%s: HRESULT %08lx\n",what,static_cast<unsigned long>(hr));exit(2);}
 }
@@ -196,6 +205,53 @@ int wmain(int argc,wchar_t** argv) {
     assert(pixels.width==1024 && pixels.height==768 && pixels.crimsonCount()>200);
     puts("PASS DX12 ResizeBuffers releases and recreates wrapped back buffers");
 
+    // Clock: the module is called once per period (or on a format change), and an
+    // unchanged time composites from cache without rasterizing again.
+    ClockFeed feed(&fakeClock);
+    Scene timeOnly{};
+    feed.show(timeOnly,1000);assert(clockCalls==1 && !strcmp(timeOnly.clock,"14:05"));
+    feed.show(timeOnly,1500);assert(clockCalls==1);
+    feed.show(timeOnly,2000);assert(clockCalls==2);
+    auto clock=clockSettings();clock.format24=0;setClockSettings(clock);
+    feed.show(timeOnly,2100);assert(clockCalls==3 && !strcmp(timeOnly.clock,"2:05 PM"));
+    clock.format24=1;setClockSettings(clock);
+    feed.show(timeOnly,2200);assert(clockCalls==4 && !strcmp(timeOnly.clock,"14:05"));
+    publish(timeOnly);
+    pixels=frames(.5f);
+    // Default placement 98%,2% at 1024x768: scale .75, left 933, top 15.
+    assert(clockGold(pixels.at(933,25)) && pixels.crimsonCount()==0);
+    const int clockBackground=pixels.at(998,17)[0];
+    assert(clockBackground>=30 && clockBackground<=46); // 70% black over 50% gray.
+    const auto clockDrawn=fixtureDrawCounts()[0];
+    publish(timeOnly);
+    pixels=frames(.5f);
+    assert(clockGold(pixels.at(933,25)) && fixtureDrawCounts()[0]==clockDrawn);
+    strcpy_s(timeOnly.clock,"14:06");publish(timeOnly);
+    pixels=frames(.5f);
+    assert(fixtureDrawCounts()[0]==clockDrawn+1);
+    clock.accent=0;setClockSettings(clock);
+    pixels=frames(.5f);
+    assert(!clockGold(pixels.at(933,25)) && pixels.at(933,25)[0]<60); // Dark background, no side bar.
+    assert(fixtureDrawCounts()[0]==clockDrawn+2);
+    clock.accent=1;setClockSettings(clock);
+    clock.visible=0;setClockSettings(clock);
+    feed.show(timeOnly,2300);assert(!timeOnly.clock[0] && clockCalls==4);
+    publish(timeOnly);
+    pixels=frames(.5f);
+    assert(!clockGold(pixels.at(933,25)));
+    clock.visible=1;setClockSettings(clock);
+    puts("PASS DX12 clock pixels, one raster per change and hidden clock");
+    wchar_t clockDll[32768]{};
+    const DWORD clockPath=GetEnvironmentVariableW(L"ICEBORN_TEST_CLOCK_DLL",clockDll,32768);
+    if(clockPath && clockPath<32768) {
+        const auto* real=loadClock(std::filesystem::absolute(clockDll));
+        assert(real && !loadClock(std::filesystem::absolute(clockDll).parent_path()/L"missing.dll"));
+        ClockFeed realFeed(real);
+        Scene now{};realFeed.show(now,1000);
+        assert(strlen(now.clock)==5 && now.clock[2]==':');
+        puts("PASS DX12 real clock module negotiated by Core");
+    }
+
     publish({});
     findDamageSettings();
     testMenuOpen();
@@ -208,6 +264,31 @@ int wmain(int argc,wchar_t** argv) {
     menuPixel=pixels.at(512,int(layout.top+0.5f));
     assert(!(menuPixel[0]>90 && menuPixel[1]>80 && menuPixel[0]>menuPixel[2]));
     puts("PASS DX12 settings menu opens and closes");
+
+    const auto clockIni=std::filesystem::absolute(late?"clock-settings-late.ini":"clock-settings.ini");
+    std::filesystem::remove(clockIni,ignored);
+    initializeSettings(clockIni,false,false,false,true);
+    testMenuOpen();
+    frames(0);
+    const auto& clockMenu=updateMenu(win,1024,768,true);
+    assert(clockMenu.open && clockMenu.ready && clockMenu.clock && clockMenu.tabCount==1 && !clockMenu.damage);
+    testMenuKey(VK_DOWN);frames(0);
+    assert(clockMenu.row==3);
+    testMenuKey(VK_RETURN);frames(0);frames(0);
+    assert(!clockSettings().format24 && GetPrivateProfileIntW(L"clock",L"Format24h",1,clockIni.c_str())==0);
+    const int accentRow=static_cast<int>(clockMenu.provider->count)-1;
+    for(int row=clockMenu.row;row<accentRow;++row){testMenuKey(VK_DOWN);frames(0);}
+    assert(clockMenu.row==accentRow && clockMenu.values[accentRow]==1);
+    testMenuKey(VK_RETURN);frames(0);frames(0);
+    assert(!clockSettings().accent && GetPrivateProfileIntW(L"clock",L"Accent",1,clockIni.c_str())==0);
+    testMenuKey('M');frames(0);assert(clockMenu.moving);
+    testMenuKey(VK_RETURN);frames(0);frames(0);
+    assert(!clockMenu.moving);
+    testMenuKey(VK_ESCAPE);frames(0);
+    assert(!clockMenu.open);
+    initializeSettings(clockIni,false,false,false,true);
+    assert(!clockSettings().format24 && !clockSettings().accent);
+    puts("PASS DX12 clock tab toggles 12/24 h and side bar, and persists");
     printf("PASS DX12 %s attachment\n",late?"late":"early");
     return 0;
 }

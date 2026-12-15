@@ -55,3 +55,29 @@ panel opacity supply the effective background percentage.
 ## Core dev.21
 
 The runtime selects a fixed list of known modules. The expanded HUD timer ABI in sdk/hud-timer-dev.2 supports Buff Tracker dev.2. Core owns the shared settings and rendering. Independent third-party module discovery is pending.
+
+## Clock (Core 0.1.0-dev.23)
+
+Header `sdk/clock-dev.1/iceborn_clock.h`, SHA-256
+`219ddac6763ded00fb746271a24e39e729ab379ff84ac432978463f46a23a37a`.
+Core loads `modules/clock/0.1.0-dev.1/module.dll` and negotiates
+`IcebornQueryClockModule` with ABI `0x00010000`, `size` equal to the struct and
+`period_ms` 1000. `sample(flags,text,capacity)` writes NUL-terminated ASCII
+(`ICEBORN_CLOCK_24H` selects 24-hour output) and returns its length, or 0. The
+module reads no game memory. Core's worker calls it at most once per period,
+or right after the format setting changes, and never while the clock is hidden.
+The text is published with the scene, so the HUD rasterizes only when the
+displayed time changes; it is shown in and out of quests.
+
+Core owns the optional Reloj settings tab and DX11/DX12 compositing. The
+`[clock]` group uses `Position`, `ScalePercent`, `Format24h`, `OpacityPercent`,
+`BackgroundPercent`, `Visible` and `Accent` (side bar) (defaults 98,2; 100; 1; 100; 70; 1; 1). The
+startup module switch is `[modules] clock`.
+
+## Runtime selection (adapter, Core 0.1.0-dev.23)
+
+The adapter scans `nativePC/IcebornSuite/runtime/` for `MAJOR.MINOR.PATCH` or
+`MAJOR.MINOR.PATCH-dev.N` folders that contain `iceborn_suite_core.dll`, and
+starts the highest version; a release sorts above its dev builds. A folder whose
+DLL fails to load or lacks `IcebornStartCore` falls through to the next one.
+Adapters from dev.22 and earlier use a fixed list that starts at dev.22.

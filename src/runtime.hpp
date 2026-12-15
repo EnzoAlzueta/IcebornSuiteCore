@@ -10,6 +10,7 @@
 #include "../sdk/crown-dev.1/iceborn_crown.h"
 #include "../sdk/hud-timer-dev.1/iceborn_hud_timer.h"
 #include "../sdk/hud-timer-dev.2/iceborn_extended_effects.h"
+#include "../sdk/clock-dev.1/iceborn_clock.h"
 
 namespace meter {
 extern std::atomic<bool> stopping;
@@ -42,6 +43,7 @@ struct Scene {
     uint32_t crownCount{};
     std::array<CrownNotice,maxCrownNotices> crowns{};
     BuffHudBars buffHud;
+    char clock[ICEBORN_CLOCK_TEXT]{}; // Empty when the clock module is absent or hidden.
 };
 enum class HealthStyle { Full, Compact, Numbers };
 struct Placement {

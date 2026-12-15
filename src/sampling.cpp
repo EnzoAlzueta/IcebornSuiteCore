@@ -118,7 +118,8 @@ Scene samplePanels(const Modules& modules,const IcebornFrame& frame,const Icebor
 }
 void publish(const Scene& scene) {
     std::lock_guard lock(scene_mutex);
-    if(published.buffHud.count==scene.buffHud.count &&
+    if(!memcmp(published.clock,scene.clock,sizeof(scene.clock)) &&
+       published.buffHud.count==scene.buffHud.count &&
        published.buffHud.viewportWidth==scene.buffHud.viewportWidth &&
        published.buffHud.viewportHeight==scene.buffHud.viewportHeight &&
        !memcmp(published.buffHud.rows.data(),scene.buffHud.rows.data(),

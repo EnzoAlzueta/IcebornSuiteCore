@@ -2,6 +2,7 @@
 #include "language.hpp"
 #include "panel_painter.hpp"
 #include "dx11_surface.hpp"
+#include "clock.hpp"
 #include <algorithm>
 #include <cmath>
 #include <d2d1_1.h>
@@ -27,6 +28,7 @@ struct Graphics {
     Placement cachedPlacement;
     Placement cachedTimers;
     CrownSettings cachedCrowns;
+    ClockSettings cachedClock;
 };
 // The pinned runtime's driver objects must outlive DLL_PROCESS_DETACH.
 Graphics& graphics() { static auto* g = new Graphics; return *g; }
@@ -99,7 +101,7 @@ void drawOverlay(void* raw, UINT flags) {
     const auto viewport=g.target ? g.target->GetSize() : D2D1::SizeF(float(client.right),float(client.bottom));
     const auto& menu=updateMenu(g.window,viewport.width,viewport.height,true);
     auto placement=panelPlacement();
-    const bool editingHealth=menu.open && !menu.damage && !menu.crown && !menu.timers;
+    const bool editingHealth=menu.open && !menu.damage && !menu.crown && !menu.timers && !menu.clock;
     if(editingHealth && menu.moving) {
         placement.x_percent=menu.x;placement.top_percent=menu.y;
     }
@@ -146,10 +148,26 @@ void drawOverlay(void* raw, UINT flags) {
         if(menu.previewRow==crownOpacityIndex)crowns.opacity=menu.previewValue;
         if(menu.previewRow==crownBackgroundIndex)crowns.backgroundPercent=menu.previewValue;
     }
+    const bool editingClock=menu.open && menu.clock;
+    auto clock=clockSettings();
+    if(editingClock) {
+        if(menu.moving) {clock.x=menu.x;clock.y=menu.y;}
+        if(menu.previewRow==0)clock.x=menu.previewValue;
+        if(menu.previewRow==1)clock.y=menu.previewValue;
+        if(menu.previewRow==clockScaleIndex)clock.scale=menu.previewValue;
+        if(menu.previewRow==clockOpacityIndex)clock.opacity=menu.previewValue;
+        if(menu.previewRow==clockBackgroundIndex)clock.backgroundPercent=menu.previewValue;
+    }
+    const bool showClock=editingClock || (!menu.open && clock.visible && g.scene.clock[0]);
+    if(!showClock)clock=ClockSettings{};
+    wchar_t clockText[ICEBORN_CLOCK_TEXT]{};
+    for(size_t i=0;i+1<std::size(clockText) && g.scene.clock[i];++i)
+        clockText[i]=static_cast<unsigned char>(g.scene.clock[i]);
+    if(!clockText[0])wcscpy_s(clockText,L"--:--");
     const auto& hud=g.scene.buffHud;
     const bool showBuffBars=!menu.open && hud.count && hud.viewportWidth==viewport.width &&
         hud.viewportHeight==viewport.height;
-    if (!showHealth && !showTimers && !showCrowns && !showBuffBars && !menu.open) { g.painted = false; return; }
+    if (!showHealth && !showTimers && !showCrowns && !showClock && !showBuffBars && !menu.open) { g.painted = false; return; }
     if (!g.context && !check(g, initialize(g))) return;
     if (!g.target && !check(g, g.surface.createTarget(g.chain.Get(), g.context.Get(), &g.target))) return;
     const auto size=g.target->GetSize();
@@ -165,7 +183,7 @@ void drawOverlay(void* raw, UINT flags) {
     const bool paintedMeter=menu.open && menu.damage && drawMeterPreview(raw,area,menu.previewRow,menu.previewValue);
     const auto language=languageRevision.load();
     if (g.painted && g.paintedLanguageRevision==language && previous == g.scene.revision && placement==g.cachedPlacement &&
-        timers==g.cachedTimers && crowns==g.cachedCrowns &&
+        timers==g.cachedTimers && crowns==g.cachedCrowns && clock==g.cachedClock &&
         g.menuRevision==menu.revision) { check(g,g.surface.reuse()); return; }
     g.painted = false;
     if(g.fontLanguageRevision!=language) {
@@ -185,6 +203,7 @@ void drawOverlay(void* raw, UINT flags) {
     g.cachedPlacement=placement;
     g.cachedTimers=timers;
     g.cachedCrowns=crowns;
+    g.cachedClock=clock;
     const float left = placement.x_percent >= 0 ? (size.width-width)*placement.x_percent/100.f :
         placement.left < 0 ? (size.width - width) * .5f :
         std::clamp(placement.left * scale, 0.f, size.width - width);
@@ -197,7 +216,7 @@ void drawOverlay(void* raw, UINT flags) {
     // D2D's clear and the DX11 scissor must cover the same pixels.
     auto bounds=menu.open?D2D1::RectF(0,0,size.width,size.height):
         D2D1::RectF(std::floor(left),std::floor(top),std::ceil(left+width),std::ceil(top+height));
-    std::array<D2D1_RECT_F,3> panelBounds{};
+    std::array<D2D1_RECT_F,4> panelBounds{};
     unsigned panelCount=0;
     if(showHealth)panelBounds[panelCount++]=bounds;
     float timerLeft=0,timerTop=0,timerScale=0;
@@ -237,8 +256,24 @@ void drawOverlay(void* raw, UINT flags) {
                 std::max(bounds.right,rect.right),std::max(bounds.bottom,rect.bottom)):rect;
         }
     }
+    float clockLeft=0,clockTop=0,clockScale=0;
+    if(showClock) {
+        clockScale=std::min({std::clamp(size.height/1080.f,.75f,1.8f)*clock.scale/100.f,
+                             size.width/PanelPainter::clockWidth,size.height/PanelPainter::clockHeight});
+        const float clockWidth=PanelPainter::clockWidth*clockScale,clockHeight=PanelPainter::clockHeight*clockScale;
+        clockLeft=(size.width-clockWidth)*clock.x/100.f;
+        clockTop=std::clamp(size.height*clock.y/100.f,0.f,std::max(0.f,size.height-clockHeight));
+        if(editingClock && !menu.moving)clockTop=area.displayTop(clockLeft,clockTop,clockWidth,clockHeight);
+        if(!menu.open) {
+            const auto rect=D2D1::RectF(std::floor(clockLeft),std::floor(clockTop),
+                                       std::ceil(clockLeft+clockWidth),std::ceil(clockTop+clockHeight));
+            panelBounds[panelCount++]=rect;
+            bounds=showHealth || showTimers || showCrowns?D2D1::RectF(std::min(bounds.left,rect.left),std::min(bounds.top,rect.top),
+                std::max(bounds.right,rect.right),std::max(bounds.bottom,rect.bottom)):rect;
+        }
+    }
     if(showBuffBars) {
-        bool haveBounds=showHealth || showTimers || showCrowns;
+        bool haveBounds=showHealth || showTimers || showCrowns || showClock;
         for(uint32_t i=0;i<hud.count;++i) {
             const auto& bar=hud.rows[i];
             const auto rect=D2D1::RectF(std::floor(bar.left),std::floor(bar.top),
@@ -258,8 +293,11 @@ void drawOverlay(void* raw, UINT flags) {
         {timerPercent,timers.compactTimers?timerCount:0u});
     if(showCrowns)g.painter.drawCrowns(g.context.Get(),crownRows,crownLeft,crownTop,crownScale,
         crowns.opacity/100.f,crowns.backgroundPercent/100.f);
+    if(showClock)g.painter.drawClock(g.context.Get(),clockText,clockLeft,clockTop,clockScale,
+        clock.opacity/100.f,clock.backgroundPercent/100.f,clock.accent!=0);
     if(showBuffBars)g.painter.drawBuffBars(g.context.Get(),{hud.rows.data(),hud.count});
-    if(menu.open) g.painter.drawMenu(g.context.Get(),menu,size.width,size.height,showHealth || paintedMeter || editingCrowns || editingTimers);
+    if(menu.open) g.painter.drawMenu(g.context.Get(),menu,size.width,size.height,
+        showHealth || paintedMeter || editingCrowns || editingTimers || editingClock);
     g.menuRevision=menu.revision;
     g.paintedLanguageRevision=language;
     g.context->PopAxisAlignedClip();

@@ -32,6 +32,12 @@ HRESULT PanelPainter::initialize(ID2D1RenderTarget* target) {
     if(FAILED(hr))return hr;
     hr = healthValues_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     if(FAILED(hr))return hr;
+    // Digits stay left-to-right in every language, so this format keeps the default direction.
+    hr = factory_->CreateTextFormat(L"Segoe UI",nullptr,DWRITE_FONT_WEIGHT_SEMI_BOLD,
+        DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,18,meter::languageTag(),&clock_);
+    if(FAILED(hr))return hr;
+    hr = clock_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    if(FAILED(hr))return hr;
     const auto direction=meter::currentLanguage()==meter::Language::Arabic?
         DWRITE_READING_DIRECTION_RIGHT_TO_LEFT:DWRITE_READING_DIRECTION_LEFT_TO_RIGHT;
     for(auto* format:{title_.Get(),detail_.Get(),heading_.Get(),healthTitle_.Get(),healthValues_.Get()}) {
@@ -221,6 +227,28 @@ void PanelPainter::drawCrowns(ID2D1RenderTarget* target,std::span<const meter::C
         brush_->SetColor(ColorF(0xf2e7ce));
         fittedText(target,name,healthTitle_.Get(),RectF(44,y+4,crownWidth-7,y+crownHeight));
     }
+    target->SetTransform(saved);
+    brush_->SetOpacity(1.f);
+}
+void PanelPainter::drawClock(ID2D1RenderTarget* target,const wchar_t* text,float left,float top,float scale,
+                             float opacity,float backgroundOpacity,bool accent) const {
+    using namespace D2D1;
+    if(!brush_ || !std::isfinite(scale) || scale<=0)return;
+    D2D1_MATRIX_3X2_F saved;
+    target->GetTransform(&saved);
+    target->SetTransform(Matrix3x2F::Scale(scale,scale)*Matrix3x2F::Translation(left,top)*saved);
+    if(backgroundOpacity>0.f) {
+        brush_->SetOpacity(1.f);
+        brush_->SetColor(ColorF(0x000000,backgroundOpacity));
+        target->FillRectangle(RectF(0,0,clockWidth,clockHeight),brush_.Get());
+    }
+    brush_->SetOpacity(opacity);
+    if(accent) {
+        brush_->SetColor(ColorF(0xe3be6b));
+        target->FillRectangle(RectF(0,0,2,clockHeight),brush_.Get());
+    }
+    brush_->SetColor(ColorF(0xf2e7ce));
+    fittedText(target,text,clock_.Get(),RectF(6,2,clockWidth-4,clockHeight));
     target->SetTransform(saved);
     brush_->SetOpacity(1.f);
 }

@@ -3,6 +3,7 @@
 #include "settings.hpp"
 #include "sampling.hpp"
 #include "crowns.hpp"
+#include "clock.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -12,7 +13,7 @@ namespace meter {
 namespace {
 
 std::filesystem::path settingsFile;
-bool hasHealth=false, hasCrowns=false, hasTimers=false;
+bool hasHealth=false, hasCrowns=false, hasTimers=false, hasClock=false;
 std::atomic<const IcebornSettings*> damage{};
 std::atomic<bool> legacyMeter{}, dx11Ready{};
 using BorrowInput=int (*)(HWND,int,POINT*,int*);
@@ -148,6 +149,46 @@ int moveCrown(int x,int y) {
 const IcebornSettings crowns{sizeof(IcebornSettings),ICEBORN_SETTINGS_ABI,L"Coronas",
     uint32_t(std::size(crownOptions)),crownOptions,readCrowns,setCrown,moveCrown};
 
+constexpr IcebornSetting clockOptions[]={{L"Horizontal (%)",0,100,1},{L"Vertical (%)",0,100,1},
+    {L"Escala (%)",40,200,5},{L"Formato de 24 horas",0,1,1},{L"Opacidad (%)",10,100,5},
+    {L"Fondo oscuro (%)",0,100,1},{L"Mostrar reloj",0,1,1},{L"Mostrar barra lateral",0,1,1}};
+constexpr int ClockSettings::* clockFields[]{&ClockSettings::x,&ClockSettings::y,&ClockSettings::scale,
+    &ClockSettings::format24,&ClockSettings::opacity,&ClockSettings::backgroundPercent,&ClockSettings::visible,
+    &ClockSettings::accent};
+constexpr const wchar_t* clockKeys[]{L"",L"",L"ScalePercent",L"Format24h",L"OpacityPercent",
+    L"BackgroundPercent",L"Visible",L"Accent"};
+static_assert(std::size(clockOptions)==std::size(clockFields) && std::size(clockFields)==std::size(clockKeys));
+int readClock(int32_t* values,uint32_t count) {
+    if(!values || count<std::size(clockFields))return 0;
+    const auto current=clockSettings();
+    for(size_t i=0;i<std::size(clockFields);++i) values[i]=current.*clockFields[i];
+    return 1;
+}
+bool saveClockPosition(const ClockSettings& current) {
+    const auto pair=std::to_wstring(current.x)+L","+std::to_wstring(current.y);
+    return WritePrivateProfileStringW(L"clock",L"Position",pair.c_str(),settingsFile.c_str())!=0;
+}
+int setClock(uint32_t index,int value) {
+    if(index>=std::size(clockOptions) || value<clockOptions[index].minimum || value>clockOptions[index].maximum)
+        return 0;
+    auto current=clockSettings();
+    current.*clockFields[index]=value;
+    const bool saved=index<2?saveClockPosition(current):
+        WritePrivateProfileStringW(L"clock",clockKeys[index],std::to_wstring(value).c_str(),settingsFile.c_str())!=0;
+    if(saved)setClockSettings(current);
+    return saved;
+}
+int moveClock(int x,int y) {
+    if(x<0 || x>100 || y<0 || y>100)return 0;
+    auto current=clockSettings();
+    current.x=x;current.y=y;
+    if(!saveClockPosition(current))return 0;
+    setClockSettings(current);
+    return 1;
+}
+const IcebornSettings clockTab{sizeof(IcebornSettings),ICEBORN_SETTINGS_ABI,L"Reloj",
+    uint32_t(std::size(clockOptions)),clockOptions,readClock,setClock,moveClock};
+
 enum class Edit { Adjust, Set, Cycle, Move };
 struct Command { const IcebornSettings* provider; Edit kind; int row,a,b; unsigned ticket; };
 struct Snapshot {
@@ -191,16 +232,18 @@ void clearValuePreview() {
 void select(const IcebornSettings* provider) {
     clearValuePreview();
     menu.provider=provider;menu.crown=provider==&crowns;menu.timers=provider==&timerSettings;
-    menu.damage=provider!=&health&&!menu.crown&&!menu.timers;menu.row=2;
+    menu.clock=provider==&clockTab;
+    menu.damage=provider!=&health&&!menu.crown&&!menu.timers&&!menu.clock;menu.row=2;
     menu.moving=false;menu.ready=false;menu.rejected=false;selected=provider;++menu.revision;
 }
 void updateTabs(const IcebornSettings* meter) {
-    std::array<const IcebornSettings*,4> tabs{};
+    std::array<const IcebornSettings*,5> tabs{};
     int count=0;
     if(hasHealth)tabs[count++]=&health;
     if(meter)tabs[count++]=meter;
     if(hasCrowns)tabs[count++]=&crowns;
     if(hasTimers)tabs[count++]=&timerSettings;
+    if(hasClock)tabs[count++]=&clockTab;
     if(tabs!=menu.tabs) {menu.tabs=tabs;menu.tabCount=count;++menu.revision;}
 }
 void closeMenu(HWND window) {
@@ -243,8 +286,22 @@ int loadBackgroundPercent(const std::filesystem::path& ini,const wchar_t* sectio
     return std::clamp(static_cast<int>(GetPrivateProfileIntW(section,L"BackgroundPercent",fallback,ini.c_str())),
                       0,100);
 }
-void initializeSettings(const std::filesystem::path& ini,bool hp,bool crown,bool timers) {
-    settingsFile=ini;hasHealth=hp;hasCrowns=crown;hasTimers=timers;
+void initializeSettings(const std::filesystem::path& ini,bool hp,bool crown,bool timers,bool clock) {
+    settingsFile=ini;hasHealth=hp;hasCrowns=crown;hasTimers=timers;hasClock=clock;
+    if(clock) {
+        ClockSettings values;
+        for(size_t i=2;i<std::size(clockFields);++i) {
+            auto& value=values.*clockFields[i];
+            value=std::clamp(static_cast<int>(GetPrivateProfileIntW(L"clock",clockKeys[i],value,ini.c_str())),
+                             clockOptions[i].minimum,clockOptions[i].maximum);
+        }
+        wchar_t pair[48]{},more{};int x{},y{};
+        GetPrivateProfileStringW(L"clock",L"Position",L"",pair,48,ini.c_str());
+        if(swscanf_s(pair,L"%d,%d%c",&x,&y,&more,1u)==2 && x>=0 && x<=100 && y>=0 && y<=100) {
+            values.x=x;values.y=y;
+        }
+        setClockSettings(values);
+    }
     if(timers) {
         auto p=timerPlacement();
         p.compactTimers=GetPrivateProfileIntW(L"timers",L"Compact",0,ini.c_str())!=0;

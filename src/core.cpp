@@ -2,6 +2,7 @@
 #include "language.hpp"
 #include "settings.hpp"
 #include "crowns.hpp"
+#include "clock.hpp"
 #include "exe_hash.hpp"
 #include <cstdio>
 #include <cstdarg>
@@ -49,7 +50,7 @@ DWORD WINAPI start(void*) {
         const auto user=suite/L"user";
         std::filesystem::create_directories(user);
         std::ofstream diagnostic(user/L"core-dev5.log",std::ios::app);
-        diagnostic<<"Core 0.1.0-dev.22: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
+        diagnostic<<"Core 0.1.0-dev.23: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
         const auto ini=user/L"core.ini";
         initializeLanguage(ini);
         diagnostic<<"HUD language: "<<languageCode()<<std::endl;
@@ -106,19 +107,29 @@ DWORD WINAPI start(void*) {
                 ++loaded; hp=hp || monsterInfo; diagnostic<<"Module ready: "<<id<<std::endl;
             }
         }
-        initializeSettings(ini,hp,crowns!=nullptr,hudTimers!=nullptr);
+        const IcebornClockModule* clockModule=nullptr;
+        if(GetPrivateProfileIntW(L"modules",L"clock",1,ini.c_str()))
+            clockModule=loadClock(root/L"clock"/L"0.1.0-dev.1"/L"module.dll");
+        if(clockModule)diagnostic<<"Module ready: clock"<<std::endl;
+        initializeSettings(ini,hp,crowns!=nullptr,hudTimers!=nullptr,clockModule!=nullptr);
         HMODULE pinned{};
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                reinterpret_cast<LPCWSTR>(&start),&pinned)) return 3;
         if(!installHooks()) {removeHooks();return 4;}
         const auto base=reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr));
         CrownFeed crownFeed;
+        ClockFeed clockFeed(clockModule);
         bool reported=false;
         while(!stopping.load()) {
             updateGameLanguage();
             findDamageSettings();
             serviceSettings();
-            if(!loaded && !timers && !crowns) {std::this_thread::sleep_for(std::chrono::milliseconds(200));continue;}
+            if(!loaded && !timers && !crowns) {
+                // Clock only: no game memory is read.
+                if(clockModule) {Scene scene{};clockFeed.show(scene,GetTickCount64());publish(scene);}
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                continue;
+            }
             auto frame=questSample(base);
             auto scene=samplePanels(modules,frame,timers,hudTimers,hudTimers && timerPlacement().compactTimers);
             std::array<IcebornCrownRow,ICEBORN_MAX_CROWNS> crownRows{};
@@ -138,6 +149,7 @@ DWORD WINAPI start(void*) {
                 diagnostic<<"First active panel: quest "<<frame.quest<<", rows "<<scene.count<<std::endl;
                 reported=true;
             }
+            clockFeed.show(scene,now); // After the quest check, which may clear the scene.
             publish(scene);
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }

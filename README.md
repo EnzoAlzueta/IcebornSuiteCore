@@ -6,7 +6,7 @@ Shared DX11/DX12 runtime for the Iceborn Suite HUDs. Tracker downloads already i
 
 ![Shared settings menu showing the Monster health page in English. HUD preview with sample data.](assets/readme/hud-detail.png)
 
-**0.1.0-dev.23 — DX11/DX12 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker, Crown Tracker and Clock. Use the standalone Core ZIP to update an existing installation. Dev.23 adds the [Clock](https://github.com/EnzoAlzueta/IcebornClock) module and its Settings tab, and the adapter now starts the newest installed Core runtime. Dev.21 added click-to-cycle layouts and crown notification size. Earlier builds added game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
+**0.1.0-dev.24 — DX11/DX12 release candidate.** This repository contains the source for the shared runtime included with Monster Info, Buff Tracker, Crown Tracker and Clock. Use the standalone Core ZIP to update an existing installation. Dev.24 loads the newest installed version of each module, so module updates no longer need a Core update. Dev.23 added the [Clock](https://github.com/EnzoAlzueta/IcebornClock) module and its Settings tab, and made the adapter start the newest installed Core runtime. Dev.21 added click-to-cycle layouts and crown notification size. Earlier builds added game-language detection and localized names to the HUD. See [language support and text sources](LOCALIZATION.md).
 
 **0.1.0-dev.22 adds DirectX 12 support.** The HUD panels now draw in DX12 through D3D11On12 on the game's own command queue. The player confirmed DX12 and DX11 in the real game.
 
@@ -59,17 +59,19 @@ Isolated DX11 rendering tests covered all 13 interface languages and the Latin A
 
 Core dev.23 passed isolated DX11 and DX12 rendering tests (both attachment orders), including the Clock tab, the 12/24-hour and side-bar switches and one redraw per displayed time change, plus loader tests for runtime selection. The player confirmed the clock and its settings in the real game.
 
+Core dev.24 passed module discovery tests (version order, broken and incompatible newer folders, extra panel folders, a real Clock module) and the DX11/DX12 suites. The player confirmed the HUD in DX11 and DX12 in the real game.
+
 ## Troubleshooting and removal
 
 Check `nativePC/IcebornSuite/user/core-dev5.log` for the supported build and loaded modules. Preserve `core.ini` and the Damage Meter settings, history and hunt archive.
 
-To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.23/iceborn_suite_core.dll` (and any older runtime folders). Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
+To remove Core, first remove or disable the trackers that use it. Close the game and remove `nativePC/plugins/iceborn_suite_adapter.dll` and `nativePC/IcebornSuite/runtime/0.1.0-dev.24/iceborn_suite_core.dll` (and any older runtime folders). Remove the root bootstrap only if you copied it from the suite ZIP and it still belongs to this suite.
 
 ## Build and contribute
 
-Run `build-core.cmd` with the Visual Studio C++ x64 build tools installed. The build runs `render_dx12.exe early` and `late` on WARP. Run `build\render_dx11.exe --locales` to check language selection and localized labels. The optional graphics fixture accepts a built Monster Info module.
+Run `build-core.cmd` with the Visual Studio C++ x64 build tools installed. The build runs `module_scan.exe` and `render_dx12.exe early` and `late` on WARP. Run `build\render_dx11.exe --locales` to check language selection and localized labels. The optional graphics fixture accepts a built Monster Info module.
 
-Core dev.23 loads specific suite module IDs from versioned paths. Adding a new module ID requires a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
+Core dev.24 loads the newest `modules/<id>/<version>/module.dll` of each module and tries unknown folders as panel modules. New timer, crown or clock modules and new settings tabs still require a change to Core. The [SDK headers](sdk) and [contract notes](CONTRACT-STATUS.md) describe the interfaces used by the existing modules.
 
 Include your Core and module versions, loader, game language and reproduction steps in [bug reports](https://github.com/EnzoAlzueta/IcebornSuiteCore/issues).
 
@@ -93,4 +95,4 @@ OpenAI Codex helped prepare the documentation and mod-page text. The preview use
 
 ### Experimental SDK
 
-Developer preview. The source includes experimental headers for panel rows, timers, crown notices, the clock and settings. Core currently loads a fixed list of modules. Integrating another module requires rebuilding Core from source. See [the SDK contract](CONTRACT-STATUS.md).
+Developer preview. The source includes experimental headers for panel rows, timers, crown notices, the clock and settings. A new panel module can ship in its own `modules/<id>/<version>` folder without rebuilding Core. See [the SDK contract](CONTRACT-STATUS.md).

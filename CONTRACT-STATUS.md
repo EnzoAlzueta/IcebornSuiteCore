@@ -54,7 +54,7 @@ panel opacity supply the effective background percentage.
 
 ## Core dev.21
 
-The runtime selects a fixed list of known modules. The expanded HUD timer ABI in sdk/hud-timer-dev.2 supports Buff Tracker dev.2. Core owns the shared settings and rendering. Independent third-party module discovery is pending.
+Core dev.23 and earlier select a fixed list of known modules; dev.24 discovers module versions and panel folders (see Module discovery below). The expanded HUD timer ABI in sdk/hud-timer-dev.2 supports Buff Tracker dev.2. Core owns the shared settings and rendering. Third-party timer, crown and clock modules still need a Core change.
 
 ## Clock (Core 0.1.0-dev.23)
 
@@ -81,3 +81,20 @@ The adapter scans `nativePC/IcebornSuite/runtime/` for `MAJOR.MINOR.PATCH` or
 starts the highest version; a release sorts above its dev builds. A folder whose
 DLL fails to load or lacks `IcebornStartCore` falls through to the next one.
 Adapters from dev.22 and earlier use a fixed list that starts at dev.22.
+
+## Module discovery (Core 0.1.0-dev.24)
+
+Core loads each module from `nativePC/IcebornSuite/modules/<id>/<version>/module.dll`,
+trying the installed versions newest first with the adapter's version order. The
+first DLL that exports the expected query and passes its ABI, size and period
+checks wins; a broken or incompatible newer folder falls through to the next
+version. Core dev.23 and earlier loaded a fixed version list per module ID.
+
+The IDs `buff-tracker` (timers), `crown-tracker` (crowns), `clock` (clock),
+`monster-info` and `tool-tracker` (panels) keep their roles. Any other folder
+whose name uses only `a-z`, `0-9` and `-` (at most 31 characters) is tried as a
+panel module: its `IcebornQueryPanel` must report the folder name as `id`. Up
+to 8 panels load, in that order (known IDs first, then folder names sorted).
+Extra panels use the shared `[panels]` layout and have no settings tab of their
+own. Timer, crown and clock contracts still have one slot each. Every ID honours
+`[modules] <id>=0`. `core-dev5.log` records `Module ready: <id> <version>`.

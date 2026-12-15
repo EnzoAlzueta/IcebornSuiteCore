@@ -4,6 +4,7 @@
 #include "crowns.hpp"
 #include "clock.hpp"
 #include "exe_hash.hpp"
+#include "module_scan.hpp"
 #include <cstdio>
 #include <cstdarg>
 #include <chrono>
@@ -12,11 +13,21 @@
 #include <thread>
 namespace meter {
 std::atomic<bool> stopping{};
+namespace {
+// Diagnostic messages (hooks, renderer, input) also go to core-dev5.log, at most 64 per session.
+std::mutex logMutex;
+std::filesystem::path logFile;
+int logLines=0;
+}
 void log(const char* format,...) {
     char text[512]{};
     va_list args; va_start(args,format); vsnprintf_s(text,sizeof(text),_TRUNCATE,format,args); va_end(args);
     OutputDebugStringA(text);
     OutputDebugStringA("\n");
+    std::lock_guard lock(logMutex);
+    if(logFile.empty() || logLines>=64) return;
+    if(std::ofstream out(logFile,std::ios::app); out)
+        out<<"  ["<<GetTickCount64()<<"] "<<text<<(++logLines==64?" (further messages omitted)":"")<<'\n';
 }
 namespace {
 int32_t readExact(void*,uint64_t address,void* dest,uint32_t size) {
@@ -50,7 +61,8 @@ DWORD WINAPI start(void*) {
         const auto user=suite/L"user";
         std::filesystem::create_directories(user);
         std::ofstream diagnostic(user/L"core-dev5.log",std::ios::app);
-        diagnostic<<"Core 0.1.0-dev.23: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
+        diagnostic<<"Core 0.1.0-dev.24: supported 421810, PID "<<GetCurrentProcessId()<<std::endl;
+        {std::lock_guard lock(logMutex);logFile=user/L"core-dev5.log";}
         const auto ini=user/L"core.ini";
         initializeLanguage(ini);
         diagnostic<<"HUD language: "<<languageCode()<<std::endl;
@@ -80,37 +92,43 @@ DWORD WINAPI start(void*) {
             timerSetting(L"ScalePercent",100,40,175),timerSetting(L"HorizontalPercent",98,0,100),
             timerSetting(L"Visible",1,0,1)!=0};
         setTimerPlacement(timerLayout);
+        // Each module loads from its newest modules/<id>/<version>/module.dll that passes the ABI checks.
+        const auto enabled=[&](const std::string& id) {
+            const auto key=std::filesystem::path(id).wstring();
+            return GetPrivateProfileIntW(L"modules",key.c_str(),1,ini.c_str())!=0;
+        };
+        const auto ready=[&](const std::string& id,const std::wstring& version) {
+            diagnostic<<"Module ready: "<<id<<' '<<std::filesystem::path(version).string()<<std::endl;
+        };
+        std::wstring version;
         const IcebornTimerModule* timers=nullptr;
         const IcebornHudTimerModule* hudTimers=nullptr;
-        if(timerLayout.visible && GetPrivateProfileIntW(L"modules",L"buff-tracker",1,ini.c_str())!=0) {
-            timers=loadTimers(root/L"buff-tracker"/L"0.1.0-dev.2"/L"module.dll",&hudTimers);
-            if(!timers)timers=loadTimers(root/L"buff-tracker"/L"0.1.0-dev.1"/L"module.dll");
+        if(timerLayout.visible && enabled("buff-tracker")) {
+            timers=loadNewest(root/L"buff-tracker",[&](const std::filesystem::path& file){return loadTimers(file,&hudTimers);},&version);
+            if(timers)ready("buff-tracker",version);
         }
-        if(timers)diagnostic<<"Module ready: buff-tracker"<<std::endl;
         const IcebornCrownModule* crowns=nullptr;
-        if(GetPrivateProfileIntW(L"modules",L"crown-tracker",1,ini.c_str())) {
-            const auto directory=root/L"crown-tracker";
-            crowns=loadCrowns(directory/L"0.1.0-dev.2"/L"module.dll");
-            if(!crowns)crowns=loadCrowns(directory/L"0.1.0-dev.1"/L"module.dll");
+        if(enabled("crown-tracker")) {
+            crowns=loadNewest(root/L"crown-tracker",loadCrowns,&version);
+            if(crowns)ready("crown-tracker",version);
         }
-        if(crowns)diagnostic<<"Module ready: crown-tracker"<<std::endl;
         int loaded=0;
         bool hp=false;
-        for(const char* id:{"monster-info","tool-tracker"}) {
-            std::filesystem::path name(id);
-            if(GetPrivateProfileIntW(L"modules",name.c_str(),1,ini.c_str())==0)continue;
-            const bool monsterInfo=strcmp(id,"monster-info")==0;
-            if((monsterInfo && (loadPanel(root/name/L"0.1.0-dev.4"/L"module.dll",id,modules) ||
-                                loadPanel(root/name/L"0.1.0-dev.3"/L"module.dll",id,modules))) ||
-               loadPanel(root/name/L"0.1.0-dev.2"/L"module.dll",id,modules) ||
-               loadPanel(root/name/L"0.1.0-dev.1"/L"module.dll",id,modules)) {
-                ++loaded; hp=hp || monsterInfo; diagnostic<<"Module ready: "<<id<<std::endl;
+        // Known panel modules first, then any other folder whose newest module is a panel with the folder's ID.
+        std::vector<std::string> panels{"monster-info","tool-tracker"};
+        const auto extra=extraModuleIds(root,{"monster-info","tool-tracker","buff-tracker","crown-tracker","clock"});
+        panels.insert(panels.end(),extra.begin(),extra.end());
+        for(const auto& id:panels) {
+            if(!enabled(id))continue;
+            if(loadNewest(root/std::filesystem::path(id),[&](const std::filesystem::path& file){return loadPanel(file,id.c_str(),modules);},&version)) {
+                ++loaded; hp=hp || id=="monster-info"; ready(id,version);
             }
         }
         const IcebornClockModule* clockModule=nullptr;
-        if(GetPrivateProfileIntW(L"modules",L"clock",1,ini.c_str()))
-            clockModule=loadClock(root/L"clock"/L"0.1.0-dev.1"/L"module.dll");
-        if(clockModule)diagnostic<<"Module ready: clock"<<std::endl;
+        if(enabled("clock")) {
+            clockModule=loadNewest(root/L"clock",loadClock,&version);
+            if(clockModule)ready("clock",version);
+        }
         initializeSettings(ini,hp,crowns!=nullptr,hudTimers!=nullptr,clockModule!=nullptr);
         HMODULE pinned{};
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
